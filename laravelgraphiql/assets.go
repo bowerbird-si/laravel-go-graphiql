@@ -1,0 +1,183 @@
+// Provenance: ported from src/GraphiQLAsset.php in mll-lab/laravel-graphiql
+// v4.2.0 (MIT), using os.Root + Lstat/SameFile traversal to block symlink
+// escapes beneath public/.
+
+package laravelgraphiql
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"go.laravel.com/urls"
+
+	"github.com/bowerbird-si/laravel-go-graphiql"
+)
+
+// PublicPath resolves relativePath (for example "vendor/graphiql/graphiql.js")
+// beneath <basePath>/public/, rejecting directory traversal, absolute paths,
+// backslashes, and control bytes.
+//
+// PHP equivalent: GraphiQLAsset::publicPath($path).
+func PublicPath(basePath, relativePath string) (string, error) {
+	clean, err := graphiql.ValidateLocalAssetPath(relativePath)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(basePath, "public", filepath.FromSlash(clean)), nil
+}
+
+// LocalURL builds the application URL for a local asset path using Laravel's
+// request origin inside an HTTP request or APP_URL outside a request.
+//
+// PHP equivalent: GraphiQLAsset::localURL($path) when ASSET_URL is unset.
+func LocalURL(ctx context.Context, relativePath string) (graphiql.AssetURL, error) {
+	clean, err := graphiql.ValidateLocalAssetPath(relativePath)
+	if err != nil {
+		return graphiql.AssetURL{}, err
+	}
+	return graphiql.ParseAssetURL(urls.To(ctx, clean))
+}
+
+// LocalURLForConfig builds the application URL for a local asset path,
+// honoring [Config.AssetURL] (ASSET_URL) when set, [Config.RootRelativeLocalAssets]
+// when enabled, and falling back to [LocalURL] otherwise.
+//
+// PHP equivalent: GraphiQLAsset::localURL($path) / UrlGenerator::asset().
+func LocalURLForConfig(ctx context.Context, cfg Config, relativePath string) (graphiql.AssetURL, error) {
+	clean, err := graphiql.ValidateLocalAssetPath(relativePath)
+	if err != nil {
+		return graphiql.AssetURL{}, err
+	}
+	if cfg.AssetURL != "" {
+		return LocalURLWithOrigin(cfg.AssetURL, clean)
+	}
+	if cfg.RootRelativeLocalAssets {
+		return graphiql.ParseAssetURL("/" + clean)
+	}
+	return LocalURL(ctx, clean)
+}
+
+// LocalURLWithOrigin joins relativePath onto origin (for example
+// "https://api.example.com" or "https://assets.example.com/static") and
+// validates the resulting [graphiql.AssetURL].
+func LocalURLWithOrigin(origin, relativePath string) (graphiql.AssetURL, error) {
+	clean, err := graphiql.ValidateLocalAssetPath(relativePath)
+	if err != nil {
+		return graphiql.AssetURL{}, err
+	}
+	base := strings.TrimRight(origin, "/")
+	if base == "" {
+		return graphiql.ParseAssetURL("/" + clean)
+	}
+	return graphiql.ParseAssetURL(base + "/" + clean)
+}
+
+// AvailableAssets resolves all seven GraphiQL assets against
+// <basePath>/public/, preferring local regular non-symlink files and falling
+// back to configured CDN assets (with SRI hashes) otherwise.
+//
+// PHP equivalent: GraphiQLAsset::availableURL($local, $sourceURL) across all
+// seven accessors.
+func AvailableAssets(ctx context.Context, configured graphiql.Assets, basePath string) (graphiql.Assets, error) {
+	return configured.ResolveLocal(
+		func(localPath string) bool { return localAssetFileExists(basePath, localPath) },
+		func(localPath string) (graphiql.AssetURL, error) { return LocalURL(ctx, localPath) },
+	)
+}
+
+// AvailableAssetsForConfig resolves all seven GraphiQL assets against
+// <basePath>/public/, honoring [Config.AssetURL] and
+// [Config.RootRelativeLocalAssets].
+func AvailableAssetsForConfig(ctx context.Context, configured graphiql.Assets, cfg Config, basePath string) (graphiql.Assets, error) {
+	return configured.ResolveLocal(
+		func(localPath string) bool { return localAssetFileExists(basePath, localPath) },
+		func(localPath string) (graphiql.AssetURL, error) { return LocalURLForConfig(ctx, cfg, localPath) },
+	)
+}
+
+// AvailableAssetsWithOrigin resolves all seven GraphiQL assets against
+// <basePath>/public/ using origin instead of reading a Laravel request context.
+func AvailableAssetsWithOrigin(configured graphiql.Assets, basePath, origin string) (graphiql.Assets, error) {
+	return configured.ResolveLocal(
+		func(localPath string) bool { return localAssetFileExists(basePath, localPath) },
+		func(localPath string) (graphiql.AssetURL, error) { return LocalURLWithOrigin(origin, localPath) },
+	)
+}
+
+// openChildDirNoFollow descends one path segment from parent without following
+// symlinks. It verifies the opened directory handle matches the Lstat metadata
+// via os.SameFile so a concurrent symlink swap cannot divert traversal.
+func openChildDirNoFollow(parent *os.Root, segment string, createIfMissing bool) (*os.Root, error) {
+	info, err := parent.Lstat(segment)
+	if errors.Is(err, os.ErrNotExist) && createIfMissing {
+		if mkErr := parent.Mkdir(segment, 0o755); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
+			return nil, mkErr
+		}
+		info, err = parent.Lstat(segment)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return nil, fmt.Errorf("%w: %q is not a regular directory", ErrSymlinkViolation, segment)
+	}
+	child, err := parent.OpenRoot(segment)
+	if err != nil {
+		return nil, err
+	}
+	openedInfo, err := child.Stat(".")
+	if err != nil {
+		_ = child.Close()
+		return nil, err
+	}
+	if !os.SameFile(info, openedInfo) {
+		_ = child.Close()
+		return nil, fmt.Errorf("%w: directory %q changed during open", ErrSymlinkViolation, segment)
+	}
+	return child, nil
+}
+
+// localAssetFileExists reports whether relativePath exists as a regular,
+// non-symlink file strictly beneath <basePath>/public without following
+// symlinks in any directory segment or the final file entry.
+func localAssetFileExists(basePath, relativePath string) bool {
+	if basePath == "" {
+		return false
+	}
+	clean, err := graphiql.ValidateLocalAssetPath(relativePath)
+	if err != nil {
+		return false
+	}
+	baseRoot, err := os.OpenRoot(basePath)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = baseRoot.Close() }()
+
+	current, err := openChildDirNoFollow(baseRoot, "public", false)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = current.Close() }()
+
+	segments := strings.Split(clean, "/")
+	fileName := segments[len(segments)-1]
+	for _, seg := range segments[:len(segments)-1] {
+		next, err := openChildDirNoFollow(current, seg, false)
+		if err != nil {
+			return false
+		}
+		_ = current.Close()
+		current = next
+	}
+
+	info, err := current.Lstat(fileName)
+	if err != nil {
+		return false
+	}
+	return info.Mode().IsRegular()
+}

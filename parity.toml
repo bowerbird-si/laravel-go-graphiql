@@ -15,7 +15,7 @@ source = "github.com/bowerbird-si/laravel-rust-graphiql@6a6265a7d26985f9abebe98e
 path = "testdata/conformance"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-12
 
 # ------------------------------------------------------------------------------
@@ -25,32 +25,62 @@ verified = 2026-12-12
 [[ability]]
 id = "config.enabled"
 upstream = "config('graphiql.enabled') / GRAPHIQL_ENABLED"
-status = "planned"
+status = "diverged"
 core = true
+reason = "When GRAPHIQL_ENABLED is unset, this package enables routes only when APP_ENV=local and leaves routes unregistered in production, staging, testing, and custom environments unless explicitly opted in via GRAPHIQL_ENABLED=true or Config.Enabled."
+tests = [
+  "laravelgraphiql/adapter_test.go::TestConfigEnabledDefaultsLocalOnlyAndObeysOverrides",
+  "testdata/conformance/config.json#config:enabled-env-true",
+  "testdata/conformance/config.json#config:enabled-env-false",
+  "testdata/conformance/config.json#config:enabled-unset-in-production",
+]
 
 [[ability]]
 id = "config.routes.default"
 upstream = "Default config('graphiql.routes') entry for '/graphiql' (name, endpoint, subscription-endpoint)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelgraphiql/adapter_test.go::TestConfigDefaultsAndSubscriptionEnvMatchFixtures",
+  "testdata/conformance/config.json#config:defaults",
+]
 
 [[ability]]
 id = "config.routes.multiple"
 upstream = "Multiple configured entries in config('graphiql.routes') targeting distinct GraphQL endpoints"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelgraphiql/adapter_test.go::TestRoutesRegistrationMultipleNamedAndDisabled",
+  "testdata/conformance/config.json#config:multiple-routes",
+]
 
 [[ability]]
 id = "config.route.endpoint"
 upstream = "routes.<uri>.endpoint (default '/graphql')"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Every route defaults its endpoint to '/graphql' when omitted, and every configured endpoint URL is validated as a non-empty root-relative path or absolute http(s) URL."
+tests = [
+  "laravelgraphiql/adapter_test.go::TestConfigDefaultsAndSubscriptionEnvMatchFixtures",
+  "laravelgraphiql/adapter_test.go::TestConfigValidationAndAPIAndCustomView",
+  "conformance_test.go::TestConformanceRenderedHTMLStructureAndCustomEndpoints",
+  "testdata/conformance/config.json#config:defaults",
+  "testdata/conformance/render.json#render:custom-endpoints",
+  "testdata/conformance/render.json#render:omitted-endpoint",
+]
 
 [[ability]]
 id = "config.route.subscription-endpoint"
 upstream = "routes.<uri>.subscription-endpoint / GRAPHIQL_SUBSCRIPTION_ENDPOINT (default null)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelgraphiql/adapter_test.go::TestConfigDefaultsAndSubscriptionEnvMatchFixtures",
+  "conformance_test.go::TestConformanceRenderedHTMLStructureAndCustomEndpoints",
+  "testdata/conformance/config.json#config:subscription-endpoint-env",
+  "testdata/conformance/render.json#render:custom-endpoints",
+]
 
 # ------------------------------------------------------------------------------
 # Routing and controller
@@ -59,38 +89,67 @@ core = true
 [[ability]]
 id = "route.registration"
 upstream = "src/routes.php registers GET routes for each configured path when enabled and none when disabled"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelgraphiql/adapter_test.go::TestRoutesRegistrationMultipleNamedAndDisabled",
+  "testdata/conformance/routes.json#route:default-registered",
+  "testdata/conformance/routes.json#route:disabled-not-registered",
+  "testdata/conformance/routes.json#route:multiple-routes",
+]
 
 [[ability]]
 id = "route.name"
 upstream = "routes.<uri>.name ($actions['as'], default 'graphiql')"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "laravelgraphiql/adapter_test.go::TestRoutesRegistrationMultipleNamedAndDisabled",
+  "testdata/conformance/routes.json#route:name-custom",
+]
 
 [[ability]]
 id = "route.middleware"
 upstream = "routes.<uri>.middleware attaches route middleware (such as 'web' or custom middleware)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelgraphiql/adapter_test.go::TestRouteMiddlewareCSPNonceAndWebCSRFEndToEnd",
+  "testdata/conformance/routes.json#route:middleware-attached",
+]
 
 [[ability]]
 id = "route.prefix"
 upstream = "routes.<uri>.prefix ($actions['prefix'])"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Each route binds its RouteConfig directly to its handler at registration time, so prefixed routes register under /<prefix>/<uri> and respond with 200 OK."
+tests = [
+  "laravelgraphiql/adapter_test.go::TestRoutePrefixDomainAndPathNormalization",
+  "testdata/conformance/routes.json#route:prefix",
+]
 
 [[ability]]
 id = "route.domain"
 upstream = "routes.<uri>.domain ($actions['domain'])"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "laravelgraphiql/adapter_test.go::TestRoutePrefixDomainAndPathNormalization",
+  "testdata/conformance/routes.json#route:domain",
+]
 
 [[ability]]
 id = "route.path-normalization"
 upstream = "GraphiQLController::__invoke normalizes '/', '/graphiql', and trailing slashes and returns 404 for unknown paths"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelgraphiql/adapter_test.go::TestRoutePrefixDomainAndPathNormalization",
+  "testdata/conformance/routes.json#route:path-root",
+  "testdata/conformance/routes.json#route:path-trailing-slash",
+  "testdata/conformance/routes.json#route:path-unconfigured-404",
+]
 
 [[ability]]
 id = "controller.maybe-url"
@@ -130,14 +189,20 @@ reason = "HTML text, attributes, and JavaScript string literals inside <script> 
 tests = [
   "conformance_test.go::TestConformanceEscapingAndURLValidation",
   "graphiql_test.go::TestRenderHTMLEscapingCSPNonceAndHeaders",
+  "laravelgraphiql/adapter_test.go::TestRouteMiddlewareCSPNonceAndWebCSRFEndToEnd",
   "testdata/conformance/render.json#render:escaping-special-chars",
 ]
 
 [[ability]]
 id = "view.namespace"
 upstream = "GraphiQLServiceProvider::loadViewsFrom registers the 'graphiql' view namespace so apps can override 'graphiql::index'"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "laravelgraphiql/adapter_test.go::TestCustomViewOverrideAndVendorPublish",
+  "testdata/conformance/render.json#render:custom-view-override",
+  "testdata/conformance/routes.json#provider:publishes-and-views",
+]
 
 # ------------------------------------------------------------------------------
 # Assets and download command
@@ -172,6 +237,7 @@ status = "covered"
 core = true
 tests = [
   "conformance_test.go::TestConformanceAssetLocalOverrides",
+  "laravelgraphiql/adapter_test.go::TestLocalAssetsPublicPathLocalURLAndSymlinkRejection",
   "testdata/conformance/assets.json#asset:available-cdn-fallback",
   "testdata/conformance/assets.json#asset:available-local-override",
   "testdata/conformance/assets.json#asset:available-partial-local",
@@ -180,20 +246,35 @@ tests = [
 [[ability]]
 id = "asset.public-path"
 upstream = "GraphiQLAsset::publicPath($path) resolves <base_path>/public/<path>"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "laravelgraphiql/adapter_test.go::TestLocalAssetsPublicPathLocalURLAndSymlinkRejection",
+  "testdata/conformance/assets.json#asset:public-path",
+]
 
 [[ability]]
 id = "asset.local-url"
 upstream = "GraphiQLAsset::localURL($path) builds the application asset URL for a local file"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "laravelgraphiql/adapter_test.go::TestLocalAssetsPublicPathLocalURLAndSymlinkRejection",
+  "laravelgraphiql/adapter_test.go::TestConfigValidationAndAPIAndCustomView",
+  "testdata/conformance/assets.json#asset:local-url",
+]
 
 [[ability]]
 id = "command.download-assets"
 upstream = "DownloadAssetsCommand (graphiql:download-assets) downloads all seven assets to public/vendor/graphiql/ with 30s timeout and [1s, 2s, 4s] retries"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceDownloadOrder",
+  "laravelgraphiql/adapter_test.go::TestDownloadAssetsCommandVerificationAndRetries",
+  "laravelgraphiql/adapter_test.go::TestDownloadAssetsSecurityControls",
+  "testdata/conformance/assets.json#command:download-assets-metadata",
+]
 
 # ------------------------------------------------------------------------------
 # Service provider and Laravel/Lumen hooks
@@ -202,17 +283,29 @@ core = true
 [[ability]]
 id = "provider.register-and-boot"
 upstream = "GraphiQLServiceProvider merges config, registers graphiql:download-assets command, loads views, and conditionally registers routes"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laravelgraphiql/adapter_test.go::TestRoutesRegistrationMultipleNamedAndDisabled",
+  "laravelgraphiql/adapter_test.go::TestCustomViewOverrideAndVendorPublish",
+  "laravelgraphiql/adapter_test.go::TestDownloadAssetsCommandVerificationAndRetries",
+  "testdata/conformance/routes.json#provider:publishes-and-views",
+]
 
 [[ability]]
 id = "provider.publish"
 upstream = "GraphiQLServiceProvider::publishes tags graphiql-config and graphiql-view for vendor:publish"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel for Go publishes the graphiql::index view template via vendor:publish graphiql into resources/views/vendor/graphiql/index.html, while configuration uses Go structs and environment variables rather than a published config file."
+tests = [
+  "laravelgraphiql/adapter_test.go::TestCustomViewOverrideAndVendorPublish",
+  "testdata/conformance/routes.json#provider:publishes-and-views",
+]
 
 [[ability]]
 id = "provider.lumen"
 upstream = "Lumen compatibility branches in GraphiQLServiceProvider and GraphiQLAsset"
-status = "planned"
+status = "diverged"
 core = false
+reason = "This package targets Laravel for Go via package laravelgraphiql and standalone Go applications via the root graphiql package, with no Lumen compatibility layer."

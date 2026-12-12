@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+{{- if .CSRFToken}}
+    <meta name="csrf-token" content="{{.CSRFToken}}" />
+{{- end}}
+    <title>{{.Title}}</title>
+    <style{{with .NonceAttr}} {{.}}{{end}}>
+        body {
+            margin: 0;
+            overflow: hidden; /* in Firefox */
+        }
+
+        #graphiql {
+            height: 100dvh;
+        }
+
+        #graphiql-loading {
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+        }
+
+        .docExplorerWrap {
+            /* Allow scrolling, see https://github.com/graphql/graphiql/issues/3098. */
+            overflow: auto !important;
+        }
+    </style>
+    <script src="{{.Assets.ReactJS.URL}}"{{with .Assets.ReactJS.IntegrityAttr}} {{.}}{{end}}{{with .Assets.ReactJS.CrossOriginAttr}} {{.}}{{end}}{{with .NonceAttr}} {{.}}{{end}}></script>
+    <script src="{{.Assets.ReactDOMJS.URL}}"{{with .Assets.ReactDOMJS.IntegrityAttr}} {{.}}{{end}}{{with .Assets.ReactDOMJS.CrossOriginAttr}} {{.}}{{end}}{{with .NonceAttr}} {{.}}{{end}}></script>
+    <link rel="stylesheet" href="{{.Assets.GraphiQLCSS.URL}}"{{with .Assets.GraphiQLCSS.IntegrityAttr}} {{.}}{{end}}{{with .Assets.GraphiQLCSS.CrossOriginAttr}} {{.}}{{end}}{{with .NonceAttr}} {{.}}{{end}} />
+    <link rel="stylesheet" href="{{.Assets.PluginExplorerCSS.URL}}"{{with .Assets.PluginExplorerCSS.IntegrityAttr}} {{.}}{{end}}{{with .Assets.PluginExplorerCSS.CrossOriginAttr}} {{.}}{{end}}{{with .NonceAttr}} {{.}}{{end}} />
+    <link rel="shortcut icon" href="{{.Assets.Favicon.URL}}" />
+</head>
+
+<body>
+
+<div id="graphiql">
+    <div id="graphiql-loading">Loading…</div>
+</div>
+
+<script src="{{.Assets.GraphiQLJS.URL}}"{{with .Assets.GraphiQLJS.IntegrityAttr}} {{.}}{{end}}{{with .Assets.GraphiQLJS.CrossOriginAttr}} {{.}}{{end}}{{with .NonceAttr}} {{.}}{{end}}></script>
+<script src="{{.Assets.PluginExplorerJS.URL}}"{{with .Assets.PluginExplorerJS.IntegrityAttr}} {{.}}{{end}}{{with .Assets.PluginExplorerJS.CrossOriginAttr}} {{.}}{{end}}{{with .NonceAttr}} {{.}}{{end}}></script>
+<script{{with .NonceAttr}} {{.}}{{end}}>
+    const fetcher = GraphiQL.createFetcher({
+        url: {{.URL}},
+        subscriptionUrl: {{.SubscriptionURL}},
+{{- if .HasHeaders}}
+        headers: {
+{{- range .StaticHeaders}}
+            {{.Name}}: {{.Value}},
+{{- end}}
+{{- if .CSRFToken}}
+            {{.CSRFHeaderName}}: document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+{{- end}}
+        },
+{{- end}}
+    });
+    const explorer = GraphiQLPluginExplorer.explorerPlugin();
+
+    function GraphiQLWithExplorer() {
+        return React.createElement(GraphiQL, {
+            fetcher,
+            plugins: [
+                explorer,
+            ],
+        });
+    }
+
+    ReactDOM.render(
+        React.createElement(GraphiQLWithExplorer),
+        document.getElementById('graphiql'),
+    );
+</script>
+
+</body>
+</html>
