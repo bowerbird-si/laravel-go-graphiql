@@ -141,7 +141,7 @@ tests = [
 
 [[ability]]
 id = "route.path-normalization"
-upstream = "GraphiQLController::__invoke normalizes '/', '/graphiql', and trailing slashes and returns 404 for unknown paths"
+upstream = "GraphiQLController::__invoke (path normalization and 404 lookup)"
 status = "covered"
 core = true
 tests = [
@@ -170,7 +170,7 @@ tests = [
 
 [[ability]]
 id = "view.html-structure"
-upstream = "views/index.blade.php renders the GraphiQL 4 HTML5 document, styles, #graphiql container, and React/Explorer bootstrap"
+upstream = "views/index.blade.php (GraphiQL 4 HTML5 document structure)"
 status = "covered"
 core = true
 tests = [
@@ -182,10 +182,10 @@ tests = [
 
 [[ability]]
 id = "view.escaping"
-upstream = "views/index.blade.php template escaping for endpoints, title, attributes, and script values"
+upstream = "views/index.blade.php"
 status = "diverged"
 core = true
-reason = "HTML text, attributes, and JavaScript string literals inside <script> are escaped context-aware via Go's html/template, and configured Content Security Policy nonces are emitted on <style>, stylesheet <link>, and <script> elements."
+reason = "This package escapes HTML text, attributes, and JavaScript string literals inside <script> context-aware via Go's html/template, and emits configured Content Security Policy nonces on <style>, stylesheet <link>, and <script> elements."
 tests = [
   "conformance_test.go::TestConformanceEscapingAndURLValidation",
   "graphiql_test.go::TestRenderHTMLEscapingCSPNonceAndHeaders",
@@ -210,10 +210,10 @@ tests = [
 
 [[ability]]
 id = "asset.cdn-defaults"
-upstream = "GraphiQLAsset::*_SOURCE_URL default CDN URLs"
+upstream = "GraphiQLAsset::*_SOURCE_URL"
 status = "diverged"
 core = true
-reason = "Default CDN assets pin exact package versions (react@18.3.1, react-dom@18.3.1, graphiql@4.1.2, @graphiql/plugin-explorer@4.0.6, and a commit-pinned favicon) with verified sha384 Subresource Integrity digests and crossorigin=\"anonymous\"."
+reason = "Default CDN assets pin exact package versions (react@18.3.1, react-dom@18.3.1, graphiql@4.1.2, @graphiql/plugin-explorer@4.0.6, and a commit-pinned favicon) with verified sha384 Subresource Integrity digests; scripts and stylesheets emit integrity and crossorigin=\"anonymous\", and the favicon digest is verified during downloads."
 tests = [
   "conformance_test.go::TestConformanceAssetLocalPathsAndCDNDefaults",
   "testdata/conformance/assets.json#asset:constants",
@@ -222,7 +222,7 @@ tests = [
 
 [[ability]]
 id = "asset.local-paths"
-upstream = "GraphiQLAsset::*_LOCAL_PATH constants under vendor/graphiql/"
+upstream = "GraphiQLAsset::*_LOCAL_PATH"
 status = "covered"
 core = true
 tests = [
@@ -232,7 +232,7 @@ tests = [
 
 [[ability]]
 id = "asset.available-url"
-upstream = "GraphiQLAsset::availableURL() and the seven asset accessors prefer local files in public/ and fall back to CDN URLs"
+upstream = "GraphiQLAsset::availableURL() and the seven asset accessors"
 status = "covered"
 core = true
 tests = [
@@ -245,7 +245,7 @@ tests = [
 
 [[ability]]
 id = "asset.public-path"
-upstream = "GraphiQLAsset::publicPath($path) resolves <base_path>/public/<path>"
+upstream = "GraphiQLAsset::publicPath($path)"
 status = "covered"
 core = false
 tests = [
@@ -255,7 +255,7 @@ tests = [
 
 [[ability]]
 id = "asset.local-url"
-upstream = "GraphiQLAsset::localURL($path) builds the application asset URL for a local file"
+upstream = "GraphiQLAsset::localURL($path)"
 status = "covered"
 core = false
 tests = [
@@ -266,7 +266,7 @@ tests = [
 
 [[ability]]
 id = "command.download-assets"
-upstream = "DownloadAssetsCommand (graphiql:download-assets) downloads all seven assets to public/vendor/graphiql/ with 30s timeout and [1s, 2s, 4s] retries"
+upstream = "DownloadAssetsCommand (graphiql:download-assets)"
 status = "covered"
 core = true
 tests = [

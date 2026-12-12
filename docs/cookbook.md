@@ -4,24 +4,44 @@ Complete recipes for authenticated GraphiQL routes, multiple endpoints and domai
 
 ## 1. Protected GraphiQL route with session CSRF and auth middleware
 
-**Goal:** Enable GraphiQL outside local development behind authentication middleware with session-based CSRF protection on GraphQL requests.
+**Goal:** Enable GraphiQL outside local development behind Laravel for Go session authentication, an explicit admin authorization policy, and session-based CSRF protection on GraphQL requests.
 
-**Setup:** Register `laravelgraphiql.New(...)` with `RouteGroupWeb`, `CSRF: true`, and an authorization middleware that rejects unauthenticated requests.
+**Setup:** Append `auth.Session[User]{}` to the web middleware stack, then register `laravelgraphiql.New(...)` with `RouteGroupWeb`, `CSRF: true`, `auth.Authenticate{}`, and an authorization middleware that checks the authenticated user's role.
 
 ```go
 package app
 
 import (
+	"context"
 	"net/http"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/web"
 
 	"github.com/bowerbird-si/laravel-go-graphiql/laravelgraphiql"
 )
 
+type User struct {
+	ID      string
+	IsAdmin bool
+}
+
+func (u User) AuthIdentifier() string    { return u.ID }
+func (u User) AuthPassword() string      { return "" }
+func (u User) AuthRememberToken() string { return "" }
+
+func accessGraphiQL(_ context.Context, user *User) error {
+	return auth.Allow(user != nil && user.IsAdmin)
+}
+
 func requireAdmin(r *web.Request, next web.Next) *web.Response {
-	if r.Header.Get("X-Admin-Verified") != "1" {
+	allowed, err := auth.Can[User](r, accessGraphiQL)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !allowed {
 		return web.Abort(http.StatusForbidden)
 	}
 	return next(r)
@@ -29,18 +49,24 @@ func requireAdmin(r *web.Request, next web.Next) *web.Response {
 
 func Options() laravel.Options {
 	return laravel.Options{
+		Middleware: func(m *laravel.Middleware, _ *config.Config) {
+			m.Web.Append(auth.Session[User]{})
+		},
 		Packages: []laravel.Package{
 			laravelgraphiql.New(func(cfg *laravelgraphiql.Config) {
 				cfg.Routes = []laravelgraphiql.RouteConfig{
 					{
-						URI:        "/graphiql",
-						Prefix:     "admin",
-						Name:       "graphiql.admin",
-						Endpoint:   "/admin/graphql",
-						Title:      "Admin GraphiQL",
-						Group:      laravelgraphiql.RouteGroupWeb,
-						Middleware: []web.Middleware{web.MiddlewareFunc(requireAdmin)},
-						CSRF:       true,
+						URI:      "/graphiql",
+						Prefix:   "admin",
+						Name:     "graphiql.admin",
+						Endpoint: "/admin/graphql",
+						Title:    "Admin GraphiQL",
+						Group:    laravelgraphiql.RouteGroupWeb,
+						Middleware: []web.Middleware{
+							auth.Authenticate{},
+							web.MiddlewareFunc(requireAdmin),
+						},
+						CSRF: true,
 					},
 				}
 			}),
@@ -51,8 +77,9 @@ func Options() laravel.Options {
 
 **How it works and pitfalls:**
 - `Prefix: "admin"` and `URI: "/graphiql"` mount the route at `GET /admin/graphiql` under route name `graphiql.admin`.
+- `auth.Authenticate{}` rejects unauthenticated visitors before the authorization policy runs, and `requireAdmin` evaluates `accessGraphiQL` against the session-authenticated `User`.
 - `RouteGroupWeb` installs Laravel's session middleware so `r.Session().Token()` is populated. Setting `CSRF: true` on a `RouteGroupBare` route without session middleware returns HTTP `500` rather than omitting CSRF protection.
-- `RouteGroupWeb` does not authenticate visitors by itself; keep an explicit authentication and authorization middleware in `Middleware`.
+- Because the response carries a session CSRF token, `laravelgraphiql` automatically emits `Cache-Control: private, no-store`.
 - Set `GRAPHIQL_ENABLED=true` only in environments where the route should be active.
 
 ## 2. Multiple routes across schemas and domains

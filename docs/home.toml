@@ -10,7 +10,7 @@ text = "The root `graphiql` package imports only the Go standard library, render
 
 [[feature]]
 title = "Pinned CDN assets with SRI"
-text = "Default CDN URLs pin exact React 18, GraphiQL 4, and Plugin Explorer 4 versions with verified SHA-384 Subresource Integrity digests and `crossorigin=\"anonymous\"`."
+text = "Default CDN URLs pin exact React 18, GraphiQL 4, and Plugin Explorer 4 versions with verified SHA-384 Subresource Integrity digests, emitting `integrity` and `crossorigin=\"anonymous\"` on scripts and stylesheets."
 
 [[feature]]
 title = "Opt-in outside local"

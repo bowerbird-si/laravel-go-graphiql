@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -298,10 +299,10 @@ func TestRenderHTMLEscapingCSPNonceAndHeaders(t *testing.T) {
 		t.Errorf("missing static Authorization header in fetcher config")
 	}
 
-	// Verify nonce is emitted on <style>, both stylesheets, all 4 external scripts, and the inline script (8 total).
-	nonceAttr := `nonce="` + secretNonce + `"`
-	if got := strings.Count(html, nonceAttr); got != 8 {
-		t.Errorf("expected 8 %s attributes, got %d", nonceAttr, got)
+	// Verify an exact HTML nonce attribute (not data-nonce) is emitted on <style>, both stylesheets, all 4 external scripts, and the inline script (8 total).
+	nonceTagRe := regexp.MustCompile(`<(?:style|link|script)\b[^>]*\snonce="` + regexp.QuoteMeta(secretNonce) + `"`)
+	if matches := nonceTagRe.FindAllString(html, -1); len(matches) != 8 {
+		t.Errorf("expected 8 tag nonce attributes, got %d", len(matches))
 	}
 
 	// Verify exact <script and </script tag balance: 4 external + 1 inline = 5.
@@ -311,5 +312,103 @@ func TestRenderHTMLEscapingCSPNonceAndHeaders(t *testing.T) {
 	}
 	if closeCount := strings.Count(lower, "</script>"); closeCount != 5 {
 		t.Errorf("expected 5 </script> tags, got %d", closeCount)
+	}
+}
+
+func TestDiagnosticRedactionAcrossAllOutputMethodsAndMalformedErrors(t *testing.T) {
+	t.Parallel()
+
+	epSecret := "ep-secret-query-token"
+	epPass := "ep-basic-pass"
+	subSecret := "sub-secret-query-token"
+	subPass := "sub-basic-pass"
+	headerSecret := "Bearer header-secret-token"
+	csrfSecret := "csrf-secret-token"
+	nonceSecret := "nonceSecret+/=999"
+
+	opts, err := graphiql.NewPageOptions(
+		graphiql.WithEndpoint("https://user:"+epPass+"@api.example.com/graphql?token="+epSecret+"#epfrag"),
+		graphiql.WithSubscriptionEndpoint("wss://subuser:"+subPass+"@api.example.com/ws?sig="+subSecret+"#subfrag"),
+		graphiql.WithCSPNonce(nonceSecret),
+		graphiql.WithHeader("Authorization", headerSecret),
+		graphiql.WithCSRFToken(csrfSecret),
+	)
+	if err != nil {
+		t.Fatalf("NewPageOptions: %v", err)
+	}
+	data, err := opts.BuildTemplateData()
+	if err != nil {
+		t.Fatalf("BuildTemplateData: %v", err)
+	}
+
+	secrets := []string{epSecret, epPass, "epfrag", subSecret, subPass, "subfrag", headerSecret, csrfSecret, nonceSecret}
+	checkAllMethods := func(label string, v interface {
+		String() string
+		GoString() string
+		MarshalText() ([]byte, error)
+		MarshalJSON() ([]byte, error)
+	}) {
+		t.Helper()
+		var logBuf bytes.Buffer
+		slog.New(slog.NewTextHandler(&logBuf, nil)).Info("diag", "val", v)
+		textBytes, err := v.MarshalText()
+		if err != nil {
+			t.Fatalf("%s MarshalText: %v", label, err)
+		}
+		jsonBytes, err := v.MarshalJSON()
+		if err != nil {
+			t.Fatalf("%s MarshalJSON: %v", label, err)
+		}
+		outputs := map[string]string{
+			"String":      v.String(),
+			"GoString":    v.GoString(),
+			"Format":      fmt.Sprintf("%v %+v %#v", v, v, v),
+			"LogValue":    logBuf.String(),
+			"MarshalText": string(textBytes),
+			"MarshalJSON": string(jsonBytes),
+		}
+		for method, out := range outputs {
+			for _, secret := range secrets {
+				if strings.Contains(out, secret) {
+					t.Errorf("%s.%s leaked %q: %s", label, method, secret, out)
+				}
+			}
+		}
+	}
+
+	checkAllMethods("PageOptions", opts)
+	checkAllMethods("TemplateData", data)
+
+	// Intentional rendering must preserve full validated endpoint URLs.
+	rendered, err := graphiql.RenderPage(opts)
+	if err != nil {
+		t.Fatalf("RenderPage: %v", err)
+	}
+	if !strings.Contains(rendered, epSecret) || !strings.Contains(rendered, subSecret) {
+		t.Errorf("RenderPage should retain full configured endpoint URLs for browser rendering")
+	}
+
+	// Malformed URL parse errors and SanitizeURLForDiagnostics must fail closed without echoing secrets.
+	malformed := "https://user:malformedpass@bad host/graphql?sig=malformedsecret#frag"
+	if _, err := graphiql.ParseEndpointURL(malformed); err == nil {
+		t.Fatalf("expected malformed URL error")
+	} else {
+		for _, secret := range []string{"malformedpass", "malformedsecret", "frag"} {
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("ParseEndpointURL error leaked %q: %v", secret, err)
+			}
+		}
+	}
+	for _, bad := range []string{malformed, " https://user:spacepass@example.com/graphql", "javascript:secretToken()", "//user:relpass@evil.example/x"} {
+		sanitized := graphiql.SanitizeURLForDiagnostics(bad)
+		if sanitized != "[REDACTED URL]" {
+			t.Errorf("SanitizeURLForDiagnostics(%q) = %q, want [REDACTED URL]", bad, sanitized)
+		}
+	}
+
+	// Oversized SRI hash must be rejected before base64 decoding.
+	oversized := "sha384-" + strings.Repeat("A", 1<<16)
+	if _, err := graphiql.ParseSRIHash(oversized); !errors.Is(err, graphiql.ErrInvalidSRIHash) {
+		t.Errorf("oversized SRI error = %v, want ErrInvalidSRIHash", err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,19 +62,58 @@ func LocalURLForConfig(ctx context.Context, cfg Config, relativePath string) (gr
 	return LocalURL(ctx, clean)
 }
 
-// LocalURLWithOrigin joins relativePath onto origin (for example
+func validateAssetBaseURL(raw string) error {
+	if _, err := graphiql.ParseAssetURL(raw); err != nil {
+		return err
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return &graphiql.ValidationError{
+			Sentinel: graphiql.ErrInvalidAssetURL,
+			Reason:   "asset base URL must be a valid URL without query, fragment, or userinfo",
+		}
+	}
+	if parsed.User != nil {
+		return &graphiql.ValidationError{
+			Sentinel: graphiql.ErrInvalidAssetURL,
+			Reason:   "asset base URL must not contain userinfo",
+		}
+	}
+	if parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.RawFragment != "" {
+		return &graphiql.ValidationError{
+			Sentinel: graphiql.ErrInvalidAssetURL,
+			Reason:   "asset base URL must not contain query parameters or a fragment",
+		}
+	}
+	return nil
+}
+
+// LocalURLWithOrigin joins relativePath structurally onto origin (for example
 // "https://api.example.com" or "https://assets.example.com/static") and
-// validates the resulting [graphiql.AssetURL].
+// validates the resulting [graphiql.AssetURL]. Origin must not contain
+// userinfo, query parameters, or fragments.
 func LocalURLWithOrigin(origin, relativePath string) (graphiql.AssetURL, error) {
 	clean, err := graphiql.ValidateLocalAssetPath(relativePath)
 	if err != nil {
 		return graphiql.AssetURL{}, err
 	}
+	segments := strings.Split(clean, "/")
+	escaped := make([]string, len(segments))
+	for i, seg := range segments {
+		escaped[i] = url.PathEscape(seg)
+	}
+	joinedPath := strings.Join(escaped, "/")
+	if origin == "" {
+		return graphiql.ParseAssetURL("/" + joinedPath)
+	}
+	if err := validateAssetBaseURL(origin); err != nil {
+		return graphiql.AssetURL{}, err
+	}
 	base := strings.TrimRight(origin, "/")
 	if base == "" {
-		return graphiql.ParseAssetURL("/" + clean)
+		return graphiql.ParseAssetURL("/" + joinedPath)
 	}
-	return graphiql.ParseAssetURL(base + "/" + clean)
+	return graphiql.ParseAssetURL(base + "/" + joinedPath)
 }
 
 // AvailableAssets resolves all seven GraphiQL assets against

@@ -109,7 +109,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 Every deliberate difference recorded as `diverged` in [`parity.toml`](parity.toml):
 
 - **Opt-in outside `local` (`config.enabled`):** When `GRAPHIQL_ENABLED` is unset, this package enables routes only when `APP_ENV=local` and leaves routes unregistered in `production`, `staging`, `testing`, and custom environments unless explicitly enabled with `GRAPHIQL_ENABLED=true` or `cfg.Enabled = new(true)`.
-- **Pinned CDN versions with SRI (`asset.cdn-defaults`):** Default CDN asset URLs pin exact versions (`react@18.3.1`, `react-dom@18.3.1`, `graphiql@4.1.2`, `@graphiql/plugin-explorer@4.0.6`, and a commit-pinned favicon) with verified `sha384` Subresource Integrity digests and `crossorigin="anonymous"`.
+- **Pinned CDN versions with SRI (`asset.cdn-defaults`):** Default CDN asset URLs pin exact versions (`react@18.3.1`, `react-dom@18.3.1`, `graphiql@4.1.2`, `@graphiql/plugin-explorer@4.0.6`, and a commit-pinned favicon) with verified `sha384` Subresource Integrity digests; scripts and stylesheets emit `integrity` and `crossorigin="anonymous"`, and the favicon digest is verified during downloads.
 - **Validated default endpoint (`config.route.endpoint`):** Every route defaults its endpoint to `/graphql` when omitted, and every configured endpoint URL is validated as a non-empty root-relative path or absolute `http://`/`https://` URL.
 - **Context-aware HTML and JavaScript escaping with CSP nonces (`view.escaping`):** HTML text, HTML attributes, and JavaScript values inside `<script>` are rendered through Go's context-aware `html/template`, and configured Content Security Policy nonces (including `vite.CSPNonce(r)`) are emitted on `<style>`, stylesheet `<link>`, and `<script>` elements.
 - **Strict URL validation (`controller.maybe-url`):** Every configured URL is validated: root-relative paths (excluding `//` and `/\`) and absolute `http://`/`https://` URLs (`ws://`/`wss://`/`http://`/`https://` for subscriptions) are preserved, while unsafe schemes (such as `javascript:`, `data:`, and `vbscript:`), invalid UTF-8, and ASCII control bytes are rejected.
@@ -148,7 +148,7 @@ cookbook recipes, PHP migration, troubleshooting, and security notes.
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-29 tests · 31 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+30 tests · 31 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

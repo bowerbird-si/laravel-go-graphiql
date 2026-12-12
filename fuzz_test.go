@@ -10,7 +10,10 @@ import (
 	"github.com/bowerbird-si/laravel-go-graphiql"
 )
 
-var fetcherURLPattern = regexp.MustCompile(`url:\s*(".*"),`)
+var (
+	fetcherURLPattern    = regexp.MustCompile(`url:\s*(".*"),`)
+	fetcherSubURLPattern = regexp.MustCompile(`subscriptionUrl:\s*(".*"),`)
+)
 
 func FuzzParseURLsAndSRI(f *testing.F) {
 	seeds := []string{
@@ -113,9 +116,11 @@ func FuzzRenderHTML(f *testing.F) {
 		} else {
 			endpoint = graphiql.DefaultEndpointURL
 		}
+		wantSub := ""
 		if sub != "" {
 			if _, err := graphiql.ParseSubscriptionURL(sub); err == nil {
 				opts = append(opts, graphiql.WithSubscriptionEndpoint(sub))
+				wantSub = sub
 			}
 		}
 		opts = append(opts, graphiql.WithTitle(title))
@@ -156,6 +161,18 @@ func FuzzRenderHTML(f *testing.F) {
 		}
 		if decoded != endpoint {
 			t.Fatalf("decoded url %q != input %q", decoded, endpoint)
+		}
+
+		subMatch := fetcherSubURLPattern.FindStringSubmatch(html)
+		if len(subMatch) != 2 {
+			t.Fatalf("missing subscriptionUrl literal in rendered HTML")
+		}
+		var decodedSub string
+		if err := json.Unmarshal([]byte(subMatch[1]), &decodedSub); err != nil {
+			t.Fatalf("rendered JS subscriptionUrl literal %s failed JSON decode: %v", subMatch[1], err)
+		}
+		if decodedSub != wantSub {
+			t.Fatalf("decoded subscriptionUrl %q != input %q", decodedSub, wantSub)
 		}
 	})
 }

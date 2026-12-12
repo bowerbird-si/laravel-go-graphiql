@@ -54,6 +54,14 @@ func (a SRIAlgorithm) DigestLen() int {
 	}
 }
 
+func (a SRIAlgorithm) encodedDigestLen() int {
+	n := a.DigestLen()
+	if n == 0 {
+		return 0
+	}
+	return base64.StdEncoding.EncodedLen(n)
+}
+
 // String returns the algorithm's SRI prefix.
 func (a SRIAlgorithm) String() string { return a.Prefix() }
 
@@ -99,6 +107,12 @@ func ParseSRIHash(raw string) (SRIHash, error) {
 		return SRIHash{}, &ValidationError{
 			Sentinel: ErrInvalidSRIHash,
 			Reason:   "digest must be standard base64 with no whitespace",
+		}
+	}
+	if len(b64) != alg.encodedDigestLen() {
+		return SRIHash{}, &ValidationError{
+			Sentinel: ErrInvalidSRIHash,
+			Reason:   fmt.Sprintf("%s base64 digest must be %d characters", alg.Prefix(), alg.encodedDigestLen()),
 		}
 	}
 	for i := range len(b64) {

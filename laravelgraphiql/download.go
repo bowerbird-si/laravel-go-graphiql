@@ -88,6 +88,19 @@ func DownloadAssets(ctx context.Context, cfg Config, basePath string) (*Download
 	return &DownloadReport{Files: files}, nil
 }
 
+type redirectPolicyError struct {
+	sentinel error
+	reason   string
+}
+
+func (e *redirectPolicyError) Error() string {
+	return e.sentinel.Error() + ": " + e.reason
+}
+
+func (e *redirectPolicyError) Unwrap() error {
+	return e.sentinel
+}
+
 func preflightAssets(cfg Config, assets graphiql.Assets) error {
 	for _, kind := range graphiql.DownloadOrder() {
 		localPath := kind.LocalPath()
@@ -95,7 +108,8 @@ func preflightAssets(cfg Config, assets graphiql.Assets) error {
 			return err
 		}
 		asset, _ := assets.Get(kind)
-		if !asset.URL.IsAbsolute() || (!cfg.AllowInsecureDownloadHTTP && !asset.URL.IsHTTPS()) {
+		schemeAllowed := asset.URL.IsHTTPS() || (cfg.AllowInsecureDownloadHTTP && asset.URL.IsHTTP())
+		if !asset.URL.IsAbsolute() || !schemeAllowed {
 			return fmt.Errorf("%w: %s (%s)", ErrInsecureDownloadURL, localPath, SanitizeURLForDiagnostics(asset.URL.String()))
 		}
 		if !cfg.InsecureSkipDownloadIntegrity && asset.Integrity.IsZero() {
@@ -110,6 +124,9 @@ func buildDownloadClient(cfg Config) *http.Client {
 	if cfg.DownloadHTTPClient != nil {
 		client = *cfg.DownloadHTTPClient
 	}
+	// Never inherit a cookie jar so cookies cannot be replayed across asset
+	// requests or redirects.
+	client.Jar = nil
 	// Timeout is enforced per attempt via context.WithTimeout so the deadline
 	// covers redirects and full body reads cleanly.
 	client.Timeout = 0
@@ -122,17 +139,36 @@ func buildDownloadClient(cfg Config) *http.Client {
 
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(allowedHosts) == 0 {
-			return fmt.Errorf("%w: HTTP redirects are disabled during GraphiQL asset downloads", ErrRedirectBlocked)
+			return &redirectPolicyError{
+				sentinel: ErrRedirectBlocked,
+				reason:   "HTTP redirects are disabled during GraphiQL asset downloads",
+			}
 		}
 		if len(via) > maxRedirectHops {
-			return fmt.Errorf("%w: exceeded %d redirect hops", ErrRedirectBlocked, maxRedirectHops)
+			return &redirectPolicyError{
+				sentinel: ErrRedirectBlocked,
+				reason:   fmt.Sprintf("exceeded %d redirect hops", maxRedirectHops),
+			}
 		}
-		if !allowHTTP && !strings.EqualFold(req.URL.Scheme, "https") {
-			return fmt.Errorf("%w: refusing redirect to non-HTTPS URL %s", ErrInsecureDownloadURL, SanitizeURLForDiagnostics(req.URL.String()))
+		scheme := strings.ToLower(req.URL.Scheme)
+		if !allowHTTP && scheme != "https" {
+			return &redirectPolicyError{
+				sentinel: ErrInsecureDownloadURL,
+				reason:   "refusing redirect to non-HTTPS URL",
+			}
+		}
+		if allowHTTP && scheme != "https" && scheme != "http" {
+			return &redirectPolicyError{
+				sentinel: ErrInsecureDownloadURL,
+				reason:   "refusing redirect to non-HTTP(S) URL",
+			}
 		}
 		host := strings.ToLower(req.URL.Hostname())
 		if host == "" {
-			return fmt.Errorf("%w: refusing redirect without host", ErrRedirectBlocked)
+			return &redirectPolicyError{
+				sentinel: ErrRedirectBlocked,
+				reason:   "refusing redirect without host",
+			}
 		}
 		permitted := false
 		for _, allowed := range allowedHosts {
@@ -142,10 +178,17 @@ func buildDownloadClient(cfg Config) *http.Client {
 			}
 		}
 		if !permitted {
-			return fmt.Errorf("%w: host %q is outside AllowedDownloadRedirectHosts", ErrRedirectBlocked, host)
+			return &redirectPolicyError{
+				sentinel: ErrRedirectBlocked,
+				reason:   "redirect target host is outside AllowedDownloadRedirectHosts",
+			}
 		}
-		// Never forward credentials across redirects.
+		// Strip referer, credentials, cookies, and URL userinfo before
+		// following an allowlisted redirect.
+		req.URL.User = nil
+		req.Header.Del("Referer")
 		req.Header.Del("Authorization")
+		req.Header.Del("Proxy-Authorization")
 		req.Header.Del("Cookie")
 		return nil
 	}
@@ -270,8 +313,9 @@ func fetchOnce(
 		defer func() { _ = resp.Body.Close() }()
 	}
 	if err != nil {
-		if errors.Is(err, ErrRedirectBlocked) || errors.Is(err, ErrInsecureDownloadURL) {
-			return nil, err
+		var policyErr *redirectPolicyError
+		if errors.As(err, &policyErr) {
+			return nil, fmt.Errorf("%w: %s (%s): %s", policyErr.sentinel, localPath, safeURL, policyErr.reason)
 		}
 		if errors.Is(attemptCtx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("%w: %s (%s): download attempt timed out after %s", ErrDownloadFailed, localPath, safeURL, timeout)
@@ -280,7 +324,9 @@ func fetchOnce(
 	}
 
 	if resp.Request != nil && resp.Request.URL != nil {
-		if !allowHTTP && !strings.EqualFold(resp.Request.URL.Scheme, "https") {
+		finalScheme := strings.ToLower(resp.Request.URL.Scheme)
+		finalAllowed := finalScheme == "https" || (allowHTTP && finalScheme == "http")
+		if !finalAllowed {
 			return nil, fmt.Errorf("%w: %s (%s)", ErrInsecureDownloadURL, localPath, SanitizeURLForDiagnostics(resp.Request.URL.String()))
 		}
 	}

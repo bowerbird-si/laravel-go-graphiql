@@ -442,13 +442,14 @@ func (p PageOptions) Validate() error {
 	return nil
 }
 
-// String redacts CSPNonce, CSRFToken, and header values.
+// String redacts CSPNonce, CSRFToken, header values, and endpoint URL
+// credentials, queries, and fragments.
 func (p PageOptions) String() string {
 	headerNames := slices.Sorted(maps.Keys(p.headers))
 	return fmt.Sprintf(
 		"graphiql.PageOptions{Endpoint:%q, SubscriptionEndpoint:%q, Title:%q, Lang:%q, HasCSPNonce:%t, HeaderNames:%v, HasCSRFToken:%t, CSRFHeaderName:%q}",
-		p.Endpoint().String(),
-		p.subscriptionEndpoint.String(),
+		SanitizeURLForDiagnostics(p.Endpoint().String()),
+		SanitizeURLForDiagnostics(p.subscriptionEndpoint.String()),
 		p.Title(),
 		p.Lang(),
 		!p.cspNonce.IsZero(),
@@ -470,7 +471,8 @@ func (p PageOptions) LogValue() slog.Value { return slog.StringValue(p.String())
 // MarshalText redacts sensitive fields.
 func (p PageOptions) MarshalText() ([]byte, error) { return []byte(p.String()), nil }
 
-// MarshalJSON redacts CSPNonce, CSRFToken, and header values.
+// MarshalJSON redacts CSPNonce, CSRFToken, header values, and endpoint URL
+// credentials, queries, and fragments.
 func (p PageOptions) MarshalJSON() ([]byte, error) {
 	headerNames := slices.Sorted(maps.Keys(p.headers))
 	return json.Marshal(struct {
@@ -483,8 +485,8 @@ func (p PageOptions) MarshalJSON() ([]byte, error) {
 		HasCSRFToken         bool     `json:"has_csrf_token"`
 		CSRFHeaderName       string   `json:"csrf_header_name"`
 	}{
-		Endpoint:             p.Endpoint().String(),
-		SubscriptionEndpoint: p.subscriptionEndpoint.String(),
+		Endpoint:             SanitizeURLForDiagnostics(p.Endpoint().String()),
+		SubscriptionEndpoint: SanitizeURLForDiagnostics(p.subscriptionEndpoint.String()),
 		Title:                p.Title(),
 		Lang:                 p.Lang(),
 		HasCSPNonce:          !p.cspNonce.IsZero(),
@@ -621,7 +623,8 @@ func (d TemplateData) NonceAttr() template.HTMLAttr {
 	return template.HTMLAttr(`nonce="` + nonce.Value() + `"`)
 }
 
-// String redacts CSPNonce, CSRFToken, and StaticHeaders values.
+// String redacts CSPNonce, CSRFToken, StaticHeaders values, and endpoint URL
+// credentials, queries, and fragments.
 func (d TemplateData) String() string {
 	names := make([]string, len(d.StaticHeaders))
 	for i, h := range d.StaticHeaders {
@@ -629,7 +632,7 @@ func (d TemplateData) String() string {
 	}
 	return fmt.Sprintf(
 		"graphiql.TemplateData{URL:%q, SubscriptionURL:%q, Title:%q, Lang:%q, HasCSPNonce:%t, HeaderNames:%v, HasCSRFToken:%t, CSRFHeaderName:%q}",
-		d.URL, d.SubscriptionURL, d.Title, d.Lang, d.CSPNonce != "", names, d.CSRFToken != "", d.CSRFHeaderName,
+		SanitizeURLForDiagnostics(d.URL), SanitizeURLForDiagnostics(d.SubscriptionURL), d.Title, d.Lang, d.CSPNonce != "", names, d.CSRFToken != "", d.CSRFHeaderName,
 	)
 }
 
@@ -645,7 +648,8 @@ func (d TemplateData) LogValue() slog.Value { return slog.StringValue(d.String()
 // MarshalText redacts sensitive fields.
 func (d TemplateData) MarshalText() ([]byte, error) { return []byte(d.String()), nil }
 
-// MarshalJSON redacts CSPNonce, CSRFToken, and StaticHeaders values.
+// MarshalJSON redacts CSPNonce, CSRFToken, StaticHeaders values, and endpoint
+// URL credentials, queries, and fragments.
 func (d TemplateData) MarshalJSON() ([]byte, error) {
 	names := make([]string, len(d.StaticHeaders))
 	for i, h := range d.StaticHeaders {
@@ -661,8 +665,8 @@ func (d TemplateData) MarshalJSON() ([]byte, error) {
 		HasCSRFToken    bool     `json:"has_csrf_token"`
 		CSRFHeaderName  string   `json:"csrf_header_name"`
 	}{
-		URL:             d.URL,
-		SubscriptionURL: d.SubscriptionURL,
+		URL:             SanitizeURLForDiagnostics(d.URL),
+		SubscriptionURL: SanitizeURLForDiagnostics(d.SubscriptionURL),
 		Title:           d.Title,
 		Lang:            d.Lang,
 		HasCSPNonce:     d.CSPNonce != "",

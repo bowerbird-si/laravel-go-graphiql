@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +21,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"golang.org/x/net/html"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -236,7 +241,46 @@ func TestRoutesRegistrationMultipleNamedAndDisabled(t *testing.T) {
 	}, laraveltest.Env(map[string]string{"APP_ENV": "local"}))
 	disabledClient.Get("/graphiql").AssertStatus(disabledCase.ResponseStatus)
 
-	// config:multiple-routes & route:multiple-routes
+	// config:multiple-routes
+	var configMulti struct {
+		ID             string   `json:"id"`
+		RegisteredURIs []string `json:"registered_uris"`
+		Routes         map[string]struct {
+			Name                 string   `json:"name"`
+			Endpoint             string   `json:"endpoint"`
+			SubscriptionEndpoint *string  `json:"subscription-endpoint"`
+			Middleware           []string `json:"middleware"`
+		} `json:"routes"`
+	}
+	if err := json.Unmarshal(loadAdapterFixtureCase(t, "config.json", "config:multiple-routes"), &configMulti); err != nil {
+		t.Fatalf("decode config:multiple-routes: %v", err)
+	}
+	var cfgMultiRoutes []laravelgraphiql.RouteConfig
+	for uri, entry := range configMulti.Routes {
+		rc := laravelgraphiql.RouteConfig{
+			URI:      uri,
+			Name:     entry.Name,
+			Endpoint: entry.Endpoint,
+		}
+		if entry.SubscriptionEndpoint != nil {
+			rc.SubscriptionEndpoint = *entry.SubscriptionEndpoint
+		}
+		if slices.Contains(entry.Middleware, "web") {
+			rc.Group = laravelgraphiql.RouteGroupWeb
+		}
+		cfgMultiRoutes = append(cfgMultiRoutes, rc)
+	}
+	cfgMultiClient := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{laravelgraphiql.New(func(cfg *laravelgraphiql.Config) {
+			cfg.Enabled = new(true)
+			cfg.Routes = cfgMultiRoutes
+		})},
+	})
+	for _, uri := range configMulti.RegisteredURIs {
+		cfgMultiClient.Get("/" + uri).AssertOK()
+	}
+
+	// route:multiple-routes
 	var multiCase struct {
 		ID                       string `json:"id"`
 		V1Status                 int    `json:"v1_status"`
@@ -355,8 +399,11 @@ func TestRouteMiddlewareCSPNonceAndWebCSRFEndToEnd(t *testing.T) {
 	if got := resp.Header.Get("X-Marker"); got != mwCase.MarkerHeader {
 		t.Errorf("[%s] X-Marker header = %q, want %q", mwCase.ID, got, mwCase.MarkerHeader)
 	}
-	if got := strings.Count(resp.Body, `nonce="`+nonceValue+`"`); got != 8 {
-		t.Errorf("[%s] expected 8 nonce attributes, got %d", mwCase.ID, got)
+	if cc := resp.Header.Get("Cache-Control"); cc != "private, no-store" {
+		t.Errorf("[%s] Cache-Control = %q, want private, no-store", mwCase.ID, cc)
+	}
+	if got := countParsedTagNonces(t, resp.Body, nonceValue); got != 8 {
+		t.Errorf("[%s] expected 8 parsed HTML tag nonce attributes, got %d", mwCase.ID, got)
 	}
 	if !strings.Contains(resp.Body, `<meta name="csrf-token" content="`) {
 		t.Errorf("[%s] missing csrf-token meta tag on web+CSRF route", mwCase.ID)
@@ -923,28 +970,93 @@ func TestDownloadAssetsSecurityControls(t *testing.T) {
 		}
 		combinedClient.Transport.(*http.Transport).TLSClientConfig.RootCAs = pool
 
-		// 1) Default policy refuses redirect.
+		// 1) Default policy refuses redirect and never leaks Location query/userinfo.
+		signedRedirectSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "https://user:locpass@evil.example"+r.URL.Path+"?sig=locsecret#locfrag", http.StatusFound)
+		}))
+		defer signedRedirectSrv.Close()
 		cfgBlocked := laravelgraphiql.DefaultConfig()
-		cfgBlocked.Assets = assetsFromBaseURL(redirSrv.URL, hashes)
-		cfgBlocked.DownloadHTTPClient = combinedClient
+		cfgBlocked.Assets = assetsFromBaseURL(signedRedirectSrv.URL, hashes)
+		cfgBlocked.DownloadHTTPClient = signedRedirectSrv.Client()
 		cfgBlocked.DownloadRetryBackoff = []time.Duration{}
 		if _, err := laravelgraphiql.DownloadAssets(context.Background(), cfgBlocked, t.TempDir()); !errors.Is(err, laravelgraphiql.ErrRedirectBlocked) {
 			t.Fatalf("default redirect error = %v, want ErrRedirectBlocked", err)
+		} else {
+			for _, secret := range []string{"locpass", "locsecret", "locfrag"} {
+				if strings.Contains(err.Error(), secret) {
+					t.Errorf("blocked redirect error leaked %q: %v", secret, err)
+				}
+			}
 		}
 
-		// 2) Allowlisting target host permits redirect.
-		targetHost, _, err := net.SplitHostPort(strings.TrimPrefix(targetSrv.URL, "https://"))
+		// 2) Allowlisted redirect strips Referer, Cookie (even if caller client had a Jar),
+		// Authorization, and redirect URL userinfo.
+		var observedHeaders atomic.Value
+		isolatedTarget := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			observedHeaders.Store(r.Header.Clone())
+			_, _ = w.Write(payloads[r.URL.Path])
+		}))
+		defer isolatedTarget.Close()
+
+		targetHost, targetPort, err := net.SplitHostPort(strings.TrimPrefix(isolatedTarget.URL, "https://"))
 		if err != nil {
 			t.Fatalf("split host: %v", err)
 		}
-		cfgAllowed := cfgBlocked
+		credRedirectSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "https://rediruser:redirpass@"+net.JoinHostPort(targetHost, targetPort)+r.URL.Path, http.StatusFound)
+		}))
+		defer credRedirectSrv.Close()
+
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatalf("cookiejar.New: %v", err)
+		}
+		parsedTargetURL, _ := url.Parse(isolatedTarget.URL)
+		jar.SetCookies(parsedTargetURL, []*http.Cookie{{Name: "session", Value: "jar-secret-cookie"}})
+
+		isoPool := credRedirectSrv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs.Clone()
+		isoPool.AddCert(isolatedTarget.Certificate())
+		isoClient := &http.Client{
+			Jar: jar,
+			Transport: &http.Transport{
+				TLSClientConfig: credRedirectSrv.Client().Transport.(*http.Transport).TLSClientConfig.Clone(),
+			},
+		}
+		isoClient.Transport.(*http.Transport).TLSClientConfig.RootCAs = isoPool
+
+		signedAssets := assetsFromBaseURL(credRedirectSrv.URL, hashes)
+		signedAssets.ReactJS.URL = graphiql.MustParseAssetURL(credRedirectSrv.URL + "/" + graphiql.ReactJSLocalPath + "?signed=origin-secret-token")
+
+		cfgAllowed := laravelgraphiql.DefaultConfig()
+		cfgAllowed.Assets = signedAssets
+		cfgAllowed.DownloadHTTPClient = isoClient
 		cfgAllowed.AllowedDownloadRedirectHosts = []string{targetHost}
+		cfgAllowed.DownloadRetryBackoff = []time.Duration{}
+
 		report, err := laravelgraphiql.DownloadAssets(context.Background(), cfgAllowed, t.TempDir())
 		if err != nil {
 			t.Fatalf("allowlisted redirect failed: %v", err)
 		}
 		if len(report.Files) != 7 {
 			t.Errorf("expected 7 downloaded files, got %d", len(report.Files))
+		}
+		gotHeaders, ok := observedHeaders.Load().(http.Header)
+		if !ok {
+			t.Fatalf("target server did not observe redirect request")
+		}
+		for _, forbidden := range []string{"Referer", "Cookie", "Authorization", "Proxy-Authorization"} {
+			if val := gotHeaders.Get(forbidden); val != "" {
+				t.Errorf("allowlisted redirect sent forbidden header %s=%q", forbidden, val)
+			}
+		}
+
+		// Also verify unused combinedClient/redirSrv path blocks default redirects.
+		cfgBlockedOrig := laravelgraphiql.DefaultConfig()
+		cfgBlockedOrig.Assets = assetsFromBaseURL(redirSrv.URL, hashes)
+		cfgBlockedOrig.DownloadHTTPClient = combinedClient
+		cfgBlockedOrig.DownloadRetryBackoff = []time.Duration{}
+		if _, err := laravelgraphiql.DownloadAssets(context.Background(), cfgBlockedOrig, t.TempDir()); !errors.Is(err, laravelgraphiql.ErrRedirectBlocked) {
+			t.Fatalf("redirSrv blocked error = %v, want ErrRedirectBlocked", err)
 		}
 
 		// 3) Exceeding 5 redirect hops fails even on allowlisted host.
@@ -1071,7 +1183,7 @@ func TestConfigValidationAndAPIAndCustomView(t *testing.T) {
 		t.Errorf("duplicate route paths error = %v, want ErrInvalidConfig", err)
 	}
 
-	// Custom route omitting Endpoint defaults to "/graphql" (diverged from empty URL).
+	// Custom route omitting Endpoint defaults to "/graphql".
 	client := laraveltest.New(t, laravel.Options{
 		Views: fstest.MapFS{
 			"custom/ide.html": &fstest.MapFile{
@@ -1136,39 +1248,101 @@ func TestConfigValidationAndAPIAndCustomView(t *testing.T) {
 	if resolved.GraphiQLJS.URL.String() != "https://assets.example.com/static/vendor/graphiql/graphiql.js" {
 		t.Errorf("ASSET_URL resolved GraphiQLJS = %q", resolved.GraphiQLJS.URL.String())
 	}
+
+	// ASSET_URL and LocalURLWithOrigin reject query, fragment, and userinfo.
+	for _, badBase := range []string{
+		"https://assets.example.com/static?v=1",
+		"https://assets.example.com/static#frag",
+		"https://user:pass@assets.example.com/static",
+	} {
+		badCfg := laravelgraphiql.DefaultConfig()
+		badCfg.AssetURL = badBase
+		if err := badCfg.Validate(); !errors.Is(err, laravelgraphiql.ErrInvalidConfig) {
+			t.Errorf("Config.Validate(AssetURL=%q) = %v, want ErrInvalidConfig", badBase, err)
+		}
+		if _, err := laravelgraphiql.LocalURLWithOrigin(badBase, graphiql.GraphiQLJSLocalPath); !errors.Is(err, graphiql.ErrInvalidAssetURL) {
+			t.Errorf("LocalURLWithOrigin(%q) = %v, want ErrInvalidAssetURL", badBase, err)
+		}
+	}
+}
+
+func countParsedTagNonces(t *testing.T, docHTML, wantNonce string) int {
+	t.Helper()
+	root, err := html.Parse(strings.NewReader(docHTML))
+	if err != nil {
+		t.Fatalf("parse rendered HTML: %v", err)
+	}
+	count := 0
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && (n.Data == "style" || n.Data == "link" || n.Data == "script") {
+			for _, attr := range n.Attr {
+				if attr.Key == "nonce" && attr.Val == wantNonce {
+					count++
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	return count
 }
 
 func TestConfigAndRouteRedaction(t *testing.T) {
 	t.Parallel()
 
 	secretHeader := "Bearer secret-auth-value"
+	epSecret := "route-ep-secret"
+	epPass := "route-ep-pass"
+	subSecret := "route-sub-secret"
+	subPass := "route-sub-pass"
+
 	rc := laravelgraphiql.DefaultRouteConfig()
+	rc.Endpoint = "https://epuser:" + epPass + "@api.example.com/graphql?sig=" + epSecret + "#epfrag"
+	rc.SubscriptionEndpoint = "wss://subuser:" + subPass + "@api.example.com/ws?sig=" + subSecret + "#subfrag"
 	rc.Headers = map[string]string{"Authorization": secretHeader}
 
 	cfg := laravelgraphiql.DefaultConfig()
 	cfg.Routes = []laravelgraphiql.RouteConfig{rc}
-	cfg.AssetURL = "https://user:pass@cdn.example.com/static?sig=secretquery"
+	cfg.AssetURL = "https://user:pass@cdn.example.com/static?sig=secretquery#assetfrag"
 
-	rcJSON, err := json.Marshal(rc)
-	if err != nil {
-		t.Fatalf("marshal RouteConfig: %v", err)
-	}
-	cfgJSON, err := json.Marshal(cfg)
-	if err != nil {
-		t.Fatalf("marshal Config: %v", err)
-	}
-
-	for name, out := range map[string]string{
-		"RouteConfig.String": rc.String(),
-		"RouteConfig.JSON":   string(rcJSON),
-		"Config.String":      cfg.String(),
-		"Config.Fmt":         fmt.Sprintf("%#v", cfg),
-		"Config.JSON":        string(cfgJSON),
-	} {
-		for _, secret := range []string{secretHeader, "pass", "secretquery"} {
-			if strings.Contains(out, secret) {
-				t.Errorf("%s leaked %q: %s", name, secret, out)
+	secrets := []string{secretHeader, epSecret, epPass, "epfrag", subSecret, subPass, "subfrag", "pass", "secretquery", "assetfrag"}
+	checkSix := func(label string, v interface {
+		String() string
+		GoString() string
+		MarshalText() ([]byte, error)
+		MarshalJSON() ([]byte, error)
+	}) {
+		t.Helper()
+		var logBuf bytes.Buffer
+		slog.New(slog.NewTextHandler(&logBuf, nil)).Info("diag", "val", v)
+		textBytes, err := v.MarshalText()
+		if err != nil {
+			t.Fatalf("%s MarshalText: %v", label, err)
+		}
+		jsonBytes, err := v.MarshalJSON()
+		if err != nil {
+			t.Fatalf("%s MarshalJSON: %v", label, err)
+		}
+		outputs := map[string]string{
+			"String":      v.String(),
+			"GoString":    v.GoString(),
+			"Format":      fmt.Sprintf("%v %+v %#v", v, v, v),
+			"LogValue":    logBuf.String(),
+			"MarshalText": string(textBytes),
+			"MarshalJSON": string(jsonBytes),
+		}
+		for method, out := range outputs {
+			for _, secret := range secrets {
+				if strings.Contains(out, secret) {
+					t.Errorf("%s.%s leaked %q: %s", label, method, secret, out)
+				}
 			}
 		}
 	}
+
+	checkSix("RouteConfig", rc)
+	checkSix("Config", cfg)
 }

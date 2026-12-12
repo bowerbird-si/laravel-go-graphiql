@@ -2,8 +2,8 @@ package laravelgraphiql
 
 import (
 	"errors"
-	"net/url"
-	"strings"
+
+	"github.com/bowerbird-si/laravel-go-graphiql"
 )
 
 // Sentinel errors returned by configuration, routing, asset resolution, and
@@ -32,28 +32,9 @@ var (
 )
 
 // SanitizeURLForDiagnostics removes userinfo, query parameters, and fragments
-// from raw so error messages and logs never expose signed mirror tokens or
-// embedded credentials.
+// from raw so error messages, logs, and JSON diagnostics never expose signed
+// URLs or embedded credentials. Malformed or opaque inputs return a fixed
+// placeholder rather than echoing raw input.
 func SanitizeURLForDiagnostics(raw string) string {
-	parsed, err := url.Parse(raw)
-	if err != nil {
-		base, _, _ := strings.Cut(raw, "?")
-		base, _, _ = strings.Cut(base, "#")
-		if scheme, rest, ok := strings.Cut(base, "://"); ok {
-			if at := strings.IndexByte(rest, '@'); at >= 0 {
-				slash := strings.IndexByte(rest, '/')
-				if slash < 0 || at < slash {
-					rest = rest[at+1:]
-				}
-			}
-			return scheme + "://" + rest
-		}
-		return base
-	}
-	parsed.User = nil
-	parsed.RawQuery = ""
-	parsed.ForceQuery = false
-	parsed.Fragment = ""
-	parsed.RawFragment = ""
-	return parsed.String()
+	return graphiql.SanitizeURLForDiagnostics(raw)
 }

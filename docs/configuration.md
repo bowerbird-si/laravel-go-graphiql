@@ -9,8 +9,8 @@ Configure `laravelgraphiql` through environment variables and `Config` / `RouteC
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `GRAPHIQL_ENABLED` | Unset (local only) | `true` enables route registration in every environment; `false` disables it everywhere. When unset, routes register only when `APP_ENV=local`. Invalid values stop application boot via `config.Env.Err()`. |
-| `GRAPHIQL_SUBSCRIPTION_ENDPOINT` | Unset (`""`) | Sets `SubscriptionEndpoint` on routes whose subscription endpoint is empty (must be a root-relative path or `ws://`, `wss://`, `http://`, `https://` URL). |
-| `ASSET_URL` | Unset (`""`) | Base URL prepended to local asset paths under `public/vendor/graphiql/` (for example `https://assets.example.com/static`). |
+| `GRAPHIQL_SUBSCRIPTION_ENDPOINT` | Unset (`""`) | Populates `SubscriptionEndpoint` on the default `/graphiql` route before any `configure` callback runs (must be a root-relative path or `ws://`, `wss://`, `http://`, `https://` URL). When replacing `cfg.Routes` in code, set `SubscriptionEndpoint` explicitly on each custom `RouteConfig`. |
+| `ASSET_URL` | Unset (`""`) | Base URL (without userinfo, query parameters, or fragments) prepended to local asset paths under `public/vendor/graphiql/` (for example `https://assets.example.com/static`). |
 
 ## `Config` reference
 
@@ -21,7 +21,7 @@ Configure `Config` inside `laravelgraphiql.New(func(cfg *laravelgraphiql.Config)
 | `Enabled` (`*bool`) | `nil` | Explicit override for route registration. `nil` enables routes only when `APP_ENV=local`. Set with `new(true)` or `new(false)`. |
 | `Routes` (`[]RouteConfig`) | `[DefaultRouteConfig()]` | Routes registered when enabled. Duplicate `(Group, Domain, NormalizedPath)` entries or duplicate non-empty route names fail boot with `ErrInvalidConfig`. |
 | `Assets` (`graphiql.Assets`) | `graphiql.DefaultAssets()` | Default CDN URLs and SHA-384 SRI digests inherited by routes that leave `RouteConfig.Assets` nil. |
-| `AssetURL` (`string`) | `""` | Overrides the origin used for local asset files. |
+| `AssetURL` (`string`) | `""` | Overrides the base URL used for local asset files (must not contain userinfo, query parameters, or fragments). |
 | `RootRelativeLocalAssets` (`bool`) | `false` | Emits root-relative `/vendor/graphiql/...` URLs for local files when `AssetURL` is empty, avoiding request-host derivation. |
 | `InsecureSkipDownloadIntegrity` (`bool`) | `false` | Disables SRI verification in `graphiql:download-assets`. Keep `false` unless mirroring unpinned local fixtures. |
 | `AllowInsecureDownloadHTTP` (`bool`) | `false` | Permits `http://` asset URLs during `graphiql:download-assets`. Keep `false` in production. |

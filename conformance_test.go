@@ -80,8 +80,17 @@ func TestConformanceAssetLocalPathsAndCDNDefaults(t *testing.T) {
 		if !asset.URL.IsHTTPS() {
 			t.Errorf("[%s] %s default CDN URL %q must use HTTPS", constantsCase.ID, key, asset.URL.String())
 		}
-		if asset.Integrity.IsZero() || !strings.HasPrefix(asset.Integrity.String(), "sha384-") {
-			t.Errorf("[%s] %s default CDN asset must carry a sha384 SRI hash, got %q", constantsCase.ID, key, asset.Integrity.String())
+		wantSRI := map[graphiql.AssetKind]string{
+			graphiql.AssetReactJS:           graphiql.ReactJSCDNSRI,
+			graphiql.AssetReactDOMJS:        graphiql.ReactDOMJSCDNSRI,
+			graphiql.AssetGraphiQLCSS:       graphiql.GraphiQLCSSCDNSRI,
+			graphiql.AssetPluginExplorerCSS: graphiql.PluginExplorerCSSCDNSRI,
+			graphiql.AssetFavicon:           graphiql.FaviconCDNSRI,
+			graphiql.AssetGraphiQLJS:        graphiql.GraphiQLJSCDNSRI,
+			graphiql.AssetPluginExplorerJS:  graphiql.PluginExplorerJSCDNSRI,
+		}[kind]
+		if asset.Integrity.IsZero() || asset.Integrity.String() != wantSRI {
+			t.Errorf("[%s] %s default CDN asset SRI = %q, want %q", constantsCase.ID, key, asset.Integrity.String(), wantSRI)
 		}
 		if kind.SupportsHTMLSRI() && asset.CrossOrigin != graphiql.CrossOriginAnonymous {
 			t.Errorf("[%s] %s default CDN asset crossorigin = %q, want anonymous", constantsCase.ID, key, asset.CrossOrigin)

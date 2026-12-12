@@ -270,12 +270,13 @@ func (r RouteConfig) clone() RouteConfig {
 	return cp
 }
 
-// String redacts static header values.
+// String redacts static header values and endpoint URL credentials, queries,
+// and fragments.
 func (r RouteConfig) String() string {
 	headerNames := slices.Sorted(maps.Keys(r.Headers))
 	return fmt.Sprintf(
 		"laravelgraphiql.RouteConfig{URI:%q, Name:%q, Endpoint:%q, SubscriptionEndpoint:%q, Prefix:%q, Domain:%q, Group:%s, Title:%q, Lang:%q, HeaderNames:%v, CSRF:%t, CSRFHeaderName:%q, View:%q}",
-		r.URI, r.Name, r.effectiveEndpoint(), r.SubscriptionEndpoint, r.Prefix, r.Domain, r.Group,
+		r.URI, r.Name, SanitizeURLForDiagnostics(r.effectiveEndpoint()), SanitizeURLForDiagnostics(r.SubscriptionEndpoint), r.Prefix, r.Domain, r.Group,
 		r.effectiveTitle(), r.effectiveLang(), headerNames, r.CSRF, r.effectiveCSRFHeaderName(), r.effectiveView(),
 	)
 }
@@ -292,7 +293,8 @@ func (r RouteConfig) LogValue() slog.Value { return slog.StringValue(r.String())
 // MarshalText redacts static header values.
 func (r RouteConfig) MarshalText() ([]byte, error) { return []byte(r.String()), nil }
 
-// MarshalJSON redacts static header values.
+// MarshalJSON redacts static header values and endpoint URL credentials,
+// queries, and fragments.
 func (r RouteConfig) MarshalJSON() ([]byte, error) {
 	headerNames := slices.Sorted(maps.Keys(r.Headers))
 	return json.Marshal(struct {
@@ -312,8 +314,8 @@ func (r RouteConfig) MarshalJSON() ([]byte, error) {
 	}{
 		URI:                  r.URI,
 		Name:                 r.Name,
-		Endpoint:             r.effectiveEndpoint(),
-		SubscriptionEndpoint: r.SubscriptionEndpoint,
+		Endpoint:             SanitizeURLForDiagnostics(r.effectiveEndpoint()),
+		SubscriptionEndpoint: SanitizeURLForDiagnostics(r.SubscriptionEndpoint),
 		Prefix:               r.Prefix,
 		Domain:               r.Domain,
 		Group:                r.Group.String(),
@@ -440,8 +442,8 @@ func (c Config) RouteByName(name string) (RouteConfig, bool) {
 	return RouteConfig{}, false
 }
 
-// RouteForPath looks up a configured route matching path after leading/trailing
-// slash normalization (matching PHP's '/' . trim($path, '/')).
+// RouteForPath looks up a configured route matching path after leading and
+// trailing slash normalization.
 func (c Config) RouteForPath(path string) (RouteConfig, bool) {
 	normalized := NormalizeRoutePath("", path)
 	for _, r := range c.Routes {
@@ -480,7 +482,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("%w: assets: %w", ErrInvalidConfig, err)
 	}
 	if c.AssetURL != "" {
-		if _, err := graphiql.ParseAssetURL(c.AssetURL); err != nil {
+		if err := validateAssetBaseURL(c.AssetURL); err != nil {
 			return fmt.Errorf("%w: ASSET_URL: %w", ErrInvalidConfig, err)
 		}
 	}

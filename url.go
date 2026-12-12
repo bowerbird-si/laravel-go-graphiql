@@ -24,7 +24,35 @@ const (
 	maxHeaderValueLen = 8192
 	maxCSRFTokenLen   = 4096
 	redactedText      = "[REDACTED]"
+	redactedURLText   = "[REDACTED URL]"
 )
+
+// SanitizeURLForDiagnostics removes userinfo, query parameters, and fragments
+// from raw so logs, errors, and JSON/text diagnostics never expose signed
+// endpoints or embedded credentials. Malformed or opaque inputs return a fixed
+// placeholder rather than echoing any part of raw.
+func SanitizeURLForDiagnostics(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	if strings.TrimSpace(raw) != raw || hasControlByte(raw) {
+		return redactedURLText
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Opaque != "" {
+		return redactedURLText
+	}
+	// Reject ambiguous scheme-less inputs that do not start with a clean single "/".
+	if parsed.Scheme == "" && (!strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, `/\`)) {
+		return redactedURLText
+	}
+	parsed.User = nil
+	parsed.RawQuery = ""
+	parsed.ForceQuery = false
+	parsed.Fragment = ""
+	parsed.RawFragment = ""
+	return parsed.String()
+}
 
 // EndpointURL is a validated GraphQL HTTP endpoint URL.
 //
@@ -32,7 +60,7 @@ const (
 // "//" or "/\") and absolute "http://" or "https://" URLs, rejecting unsafe
 // schemes such as "javascript:" or "data:" and ASCII control bytes.
 //
-// PHP equivalent: routes.<uri>.endpoint passed through GraphiQLController::maybeURL().
+// PHP equivalent: routes.<uri>.endpoint / GraphiQLController::maybeURL.
 type EndpointURL struct {
 	raw string
 }
@@ -177,6 +205,11 @@ func (u AssetURL) IsZero() bool { return u.raw == "" }
 // IsHTTPS reports whether u uses the "https://" scheme (case-insensitive).
 func (u AssetURL) IsHTTPS() bool {
 	return len(u.raw) >= 8 && strings.EqualFold(u.raw[:8], "https://")
+}
+
+// IsHTTP reports whether u uses the "http://" scheme (case-insensitive).
+func (u AssetURL) IsHTTP() bool {
+	return len(u.raw) >= 7 && strings.EqualFold(u.raw[:7], "http://")
 }
 
 // IsAbsolute reports whether u is an absolute "http://" or "https://" URL.
@@ -487,7 +520,7 @@ func validateHTTPOrRelative(raw string, allowedSchemes []string) error {
 
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("must be a root-relative path or valid URL: %w", err)
+		return fmt.Errorf("must be a root-relative path or valid URL")
 	}
 	if parsed.Opaque != "" {
 		return fmt.Errorf(`absolute URL must use "://" authority syntax`)
@@ -505,7 +538,7 @@ func validateHTTPOrRelative(raw string, allowedSchemes []string) error {
 		}
 	}
 	if !allowed {
-		return fmt.Errorf("disallowed URL scheme %q; allowed schemes are %s", scheme, strings.Join(allowedSchemes, ", "))
+		return fmt.Errorf("disallowed URL scheme; allowed schemes are %s", strings.Join(allowedSchemes, ", "))
 	}
 	host := parsed.Hostname()
 	if host == "" {
@@ -517,7 +550,7 @@ func validateHTTPOrRelative(raw string, allowedSchemes []string) error {
 	if portStr := parsed.Port(); portStr != "" {
 		port, err := strconv.Atoi(portStr)
 		if err != nil || port < 1 || port > 65535 {
-			return fmt.Errorf("absolute URL port %q is out of range", portStr)
+			return fmt.Errorf("absolute URL port is out of range")
 		}
 	}
 	return nil
