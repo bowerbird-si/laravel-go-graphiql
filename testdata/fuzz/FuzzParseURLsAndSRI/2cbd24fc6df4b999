@@ -1,0 +1,2 @@
+go test fuzz v1
+string("\x86n-U\xc6\xc6\xc6\xc6S")

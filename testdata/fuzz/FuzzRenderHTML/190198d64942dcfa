@@ -1,0 +1,9 @@
+go test fuzz v1
+string("/graphql")
+string("")
+string("GraphiQL")
+string("eenn")
+string("")
+string("X-Custom")
+string("value")
+string("")

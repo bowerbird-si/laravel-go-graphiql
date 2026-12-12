@@ -42,7 +42,7 @@ Follows [mll-lab/laravel-graphiql](https://github.com/mll-lab/laravel-graphiql) 
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| partial | 24 | 0 | 0 | 24 | 31 | 2026-12-12 |
+| partial | 24 | 3 | 3 | 18 | 31 | 2026-12-12 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-graphiql/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -64,7 +64,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-graphiql/blob/main/do
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-2 tests · 31 PHP fixtures (counted by `kit readme`)
+14 tests · 31 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

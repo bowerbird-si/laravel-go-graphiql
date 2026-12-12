@@ -1,0 +1,9 @@
+go test fuzz v1
+string("/graphql")
+string("\a\xb61<\xec")
+string("GraphiQ)")
+string("eenn")
+string("")
+string("X1CustoB")
+string("value")
+string("")

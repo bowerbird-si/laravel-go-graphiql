@@ -95,8 +95,15 @@ core = true
 [[ability]]
 id = "controller.maybe-url"
 upstream = "GraphiQLController::maybeURL(?string $endpoint)"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Every configured URL is validated: root-relative paths and absolute http(s) URLs (plus ws(s) for subscriptions) are preserved, while unsafe schemes (such as javascript:, data:, and vbscript:), protocol-relative URLs, invalid UTF-8, and ASCII control bytes are rejected."
+tests = [
+  "conformance_test.go::TestConformanceEscapingAndURLValidation",
+  "graphiql_test.go::TestEndpointURLValidation",
+  "graphiql_test.go::TestSubscriptionURLValidation",
+  "testdata/conformance/routes.json#controller:maybe-url",
+]
 
 # ------------------------------------------------------------------------------
 # View and HTML rendering
@@ -105,14 +112,26 @@ core = true
 [[ability]]
 id = "view.html-structure"
 upstream = "views/index.blade.php renders the GraphiQL 4 HTML5 document, styles, #graphiql container, and React/Explorer bootstrap"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceRenderedHTMLStructureAndCustomEndpoints",
+  "testdata/conformance/render.json#render:default",
+  "testdata/conformance/render.json#render:custom-endpoints",
+  "testdata/conformance/render.json#render:local-assets",
+]
 
 [[ability]]
 id = "view.escaping"
 upstream = "views/index.blade.php template escaping for endpoints, title, attributes, and script values"
-status = "planned"
+status = "diverged"
 core = true
+reason = "HTML text, attributes, and JavaScript string literals inside <script> are escaped context-aware via Go's html/template, and configured Content Security Policy nonces are emitted on <style>, stylesheet <link>, and <script> elements."
+tests = [
+  "conformance_test.go::TestConformanceEscapingAndURLValidation",
+  "graphiql_test.go::TestRenderHTMLEscapingCSPNonceAndHeaders",
+  "testdata/conformance/render.json#render:escaping-special-chars",
+]
 
 [[ability]]
 id = "view.namespace"
@@ -127,20 +146,36 @@ core = false
 [[ability]]
 id = "asset.cdn-defaults"
 upstream = "GraphiQLAsset::*_SOURCE_URL default CDN URLs"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Default CDN assets pin exact package versions (react@18.3.1, react-dom@18.3.1, graphiql@4.1.2, @graphiql/plugin-explorer@4.0.6, and a commit-pinned favicon) with verified sha384 Subresource Integrity digests and crossorigin=\"anonymous\"."
+tests = [
+  "conformance_test.go::TestConformanceAssetLocalPathsAndCDNDefaults",
+  "testdata/conformance/assets.json#asset:constants",
+  "testdata/conformance/assets.json#asset:available-cdn-fallback",
+]
 
 [[ability]]
 id = "asset.local-paths"
 upstream = "GraphiQLAsset::*_LOCAL_PATH constants under vendor/graphiql/"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceAssetLocalPathsAndCDNDefaults",
+  "testdata/conformance/assets.json#asset:constants",
+]
 
 [[ability]]
 id = "asset.available-url"
 upstream = "GraphiQLAsset::availableURL() and the seven asset accessors prefer local files in public/ and fall back to CDN URLs"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceAssetLocalOverrides",
+  "testdata/conformance/assets.json#asset:available-cdn-fallback",
+  "testdata/conformance/assets.json#asset:available-local-override",
+  "testdata/conformance/assets.json#asset:available-partial-local",
+]
 
 [[ability]]
 id = "asset.public-path"
