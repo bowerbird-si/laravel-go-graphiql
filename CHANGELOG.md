@@ -6,6 +6,10 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Added
 
-- The package scaffold.
+- Standard-library-only `graphiql` core package with validated URL (`EndpointURL`, `SubscriptionURL`, `AssetURL`), CSP nonce (`CSPNonce`), W3C SRI hash (`SRIHash`), language tag, header, and local path types, SHA-384-pinned GraphiQL 4 CDN asset metadata, and `html/template` page rendering (`RenderHTML`, `RenderPage`, `WritePage`).
+- Laravel for Go 0.3 adapter (`laravelgraphiql`) with environment-gated route registration (`GRAPHIQL_ENABLED`, local-only by default), multiple route support (`URI`, `Prefix`, `Domain`, `Name`, `Group`, `Middleware`, `Headers`, `CSRF`), per-request `vite.CSPNonce` propagation, `Cache-Control: private, no-store` IDE responses, `vendor:publish graphiql` view overrides (`graphiql::index`), symlink-safe local asset resolution, and the `graphiql:download-assets` command with mandatory SRI preflight, HTTPS enforcement, redirect isolation, whole-attempt deadlines, per-file size caps, and atomic writes.
+- Documentation site pages (`docs/`), parity contract (`parity.toml` with 16 covered and 8 diverged abilities), threat model (`design/threat-model.md`), conformance tests synced from `laravel-rust-graphiql`, and Go fuzz targets.
