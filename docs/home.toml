@@ -1,0 +1,71 @@
+# Package home page on oss.bowerbird.si (read at a pinned commit).
+
+tagline = "GraphiQL 4 IDE routes, SRI-pinned HTML renderer and asset downloader for Go and Laravel for Go."
+lead = "Go port of `mll-lab/laravel-graphiql` v4.2.0 for Go and Laravel for Go 0.3. Serves the GraphiQL 4 explorer on configurable routes with SHA-384 Subresource Integrity pinned CDN assets, per-request CSP nonces via `vite.CSPNonce`, opt-in gating outside `local`, `vendor:publish graphiql` view overrides, and a stdlib-only root package."
+install = "go get github.com/bowerbird-si/laravel-go-graphiql"
+
+[[feature]]
+title = "Stdlib-only core"
+text = "The root `graphiql` package imports only the Go standard library, renders HTML with `html/template`, and builds on both 64-bit and 32-bit targets."
+
+[[feature]]
+title = "Pinned CDN assets with SRI"
+text = "Default CDN URLs pin exact React 18, GraphiQL 4, and Plugin Explorer 4 versions with verified SHA-384 Subresource Integrity digests and `crossorigin=\"anonymous\"`."
+
+[[feature]]
+title = "Opt-in outside local"
+text = "When `GRAPHIQL_ENABLED` is unset, routes register only in `APP_ENV=local` and stay disabled in production, staging, testing, and custom environments until explicitly enabled."
+
+[[feature]]
+title = "Validated URLs, escaping and CSP nonces"
+text = "Every endpoint, subscription, and asset URL is validated, HTML and `<script>` values are escaped with `html/template`, and `vite.CSPNonce(r)` propagates automatically."
+
+[[feature]]
+title = "Named routes, middleware and views"
+text = "Configure multiple routes with `Name`, `Prefix`, `Domain`, `RouteGroupWeb`/`RouteGroupAPI`, custom middleware, session CSRF forwarding, and `vendor:publish graphiql` view overrides."
+
+[[feature]]
+title = "Integrity-verified asset downloader"
+text = "`graphiql:download-assets` fetches all seven assets into `public/vendor/graphiql/` over HTTPS with retry backoff, redirect refusal, a 5 MiB size cap, constant-time SRI checks, and `os.Root` atomic writes."
+
+[[example]]
+title = "Install GraphiQL in Laravel for Go"
+text = "Register `laravelgraphiql.New(...)` in `laravel.Options.Packages` with route middleware and session CSRF forwarding."
+lang = "go"
+code = '''
+laravel.Options{
+	Packages: []laravel.Package{
+		laravelgraphiql.New(func(cfg *laravelgraphiql.Config) {
+			cfg.Routes = []laravelgraphiql.RouteConfig{
+				{
+					URI:                  "/graphiql",
+					Name:                 "graphiql",
+					Endpoint:             "/graphql",
+					SubscriptionEndpoint: "wss://api.example.com/graphql",
+					Group:                laravelgraphiql.RouteGroupWeb,
+					CSRF:                 true,
+				},
+			}
+		}),
+	},
+}
+'''
+
+[[example]]
+title = "Render HTML with the standard library"
+text = "Use the root `graphiql` package directly inside any `net/http` handler without importing Laravel."
+lang = "go"
+code = '''
+html, err := graphiql.RenderHTML(
+	graphiql.WithEndpoint("/graphql"),
+	graphiql.WithSubscriptionEndpoint("wss://api.example.com/graphql"),
+	graphiql.WithTitle("Schema Explorer"),
+	graphiql.WithCSPNonce(nonce),
+)
+if err != nil {
+	http.Error(w, "invalid GraphiQL configuration", http.StatusInternalServerError)
+	return
+}
+w.Header().Set("Content-Type", "text/html; charset=utf-8")
+_, _ = io.WriteString(w, html)
+'''
