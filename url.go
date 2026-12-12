@@ -35,15 +35,14 @@ func SanitizeURLForDiagnostics(raw string) string {
 	if raw == "" {
 		return ""
 	}
-	if strings.TrimSpace(raw) != raw || hasControlByte(raw) {
+	if err := validateHTTPOrRelative(raw, []string{"http", "https", "ws", "wss"}); err != nil {
 		return redactedURLText
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Opaque != "" {
 		return redactedURLText
 	}
-	// Reject ambiguous scheme-less inputs that do not start with a clean single "/".
-	if parsed.Scheme == "" && (!strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, `/\`)) {
+	if parsed.Scheme != "" && parsed.Hostname() == "" {
 		return redactedURLText
 	}
 	parsed.User = nil

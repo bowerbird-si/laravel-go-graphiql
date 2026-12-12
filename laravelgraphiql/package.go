@@ -214,9 +214,6 @@ func renderRoute(r *web.Request, routeCfg RouteConfig, cfg Config, basePath stri
 		return web.Fail(err)
 	}
 
-	res := web.View(routeCfg.effectiveView(), data)
-	if data.CSPNonce != "" || routeCfg.CSRF || len(routeCfg.Headers) > 0 {
-		res = res.WithHeader("Cache-Control", "private, no-store")
-	}
-	return res
+	return web.View(routeCfg.effectiveView(), data).
+		WithHeader("Cache-Control", "private, no-store")
 }

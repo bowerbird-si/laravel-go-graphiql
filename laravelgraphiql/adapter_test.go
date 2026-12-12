@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -990,10 +991,19 @@ func TestDownloadAssetsSecurityControls(t *testing.T) {
 		}
 
 		// 2) Allowlisted redirect strips Referer, Cookie (even if caller client had a Jar),
-		// Authorization, and redirect URL userinfo.
-		var observedHeaders atomic.Value
+		// Authorization, Proxy-Authorization, and redirect URL userinfo on EVERY arriving request.
+		type observedReq struct {
+			path    string
+			headers http.Header
+		}
+		var (
+			observedMu sync.Mutex
+			observed   []observedReq
+		)
 		isolatedTarget := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			observedHeaders.Store(r.Header.Clone())
+			observedMu.Lock()
+			observed = append(observed, observedReq{path: r.URL.Path, headers: r.Header.Clone()})
+			observedMu.Unlock()
 			_, _ = w.Write(payloads[r.URL.Path])
 		}))
 		defer isolatedTarget.Close()
@@ -1040,14 +1050,25 @@ func TestDownloadAssetsSecurityControls(t *testing.T) {
 		if len(report.Files) != 7 {
 			t.Errorf("expected 7 downloaded files, got %d", len(report.Files))
 		}
-		gotHeaders, ok := observedHeaders.Load().(http.Header)
-		if !ok {
-			t.Fatalf("target server did not observe redirect request")
+		observedMu.Lock()
+		gotObserved := slices.Clone(observed)
+		observedMu.Unlock()
+		if len(gotObserved) != 7 {
+			t.Fatalf("target server observed %d redirected requests, want 7", len(gotObserved))
 		}
-		for _, forbidden := range []string{"Referer", "Cookie", "Authorization", "Proxy-Authorization"} {
-			if val := gotHeaders.Get(forbidden); val != "" {
-				t.Errorf("allowlisted redirect sent forbidden header %s=%q", forbidden, val)
+		sawSignedReact := false
+		for _, obs := range gotObserved {
+			if obs.path == "/"+graphiql.ReactJSLocalPath {
+				sawSignedReact = true
 			}
+			for _, forbidden := range []string{"Referer", "Cookie", "Authorization", "Proxy-Authorization"} {
+				if val := obs.headers.Get(forbidden); val != "" {
+					t.Errorf("allowlisted redirect for %s sent forbidden header %s=%q", obs.path, forbidden, val)
+				}
+			}
+		}
+		if !sawSignedReact {
+			t.Errorf("expected target server to observe signed ReactJS redirect request")
 		}
 
 		// Also verify unused combinedClient/redirSrv path blocks default redirects.
@@ -1249,10 +1270,12 @@ func TestConfigValidationAndAPIAndCustomView(t *testing.T) {
 		t.Errorf("ASSET_URL resolved GraphiQLJS = %q", resolved.GraphiQLJS.URL.String())
 	}
 
-	// ASSET_URL and LocalURLWithOrigin reject query, fragment, and userinfo.
+	// ASSET_URL and LocalURLWithOrigin reject query, fragment (including bare trailing ? or #), and userinfo.
 	for _, badBase := range []string{
 		"https://assets.example.com/static?v=1",
+		"https://assets.example.com/static?",
 		"https://assets.example.com/static#frag",
+		"https://assets.example.com/static#",
 		"https://user:pass@assets.example.com/static",
 	} {
 		badCfg := laravelgraphiql.DefaultConfig()
@@ -1345,4 +1368,18 @@ func TestConfigAndRouteRedaction(t *testing.T) {
 
 	checkSix("RouteConfig", rc)
 	checkSix("Config", cfg)
+
+	// Directly constructed RouteConfig/Config with malformed triple-slash URLs must also fail closed across all 6 methods.
+	malformedRC := laravelgraphiql.RouteConfig{
+		URI:                  "/graphiql",
+		Endpoint:             "https:///user:eppass@api.example.com/graphql?token=epsecret",
+		SubscriptionEndpoint: "wss:///user:subpass@ws.example.com/graphql?key=subsecret",
+	}
+	malformedCfg := laravelgraphiql.DefaultConfig()
+	malformedCfg.Routes = []laravelgraphiql.RouteConfig{malformedRC}
+	checkSix("malformed RouteConfig", malformedRC)
+	checkSix("malformed Config", malformedCfg)
+	if !strings.Contains(malformedRC.String(), "[REDACTED URL]") {
+		t.Errorf("malformed RouteConfig.String() did not fail closed: %q", malformedRC.String())
+	}
 }

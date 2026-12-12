@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/routing"
 	"go.laravel.com/vite"
 	"go.laravel.com/web"
 
@@ -20,21 +21,71 @@ import (
 )
 
 type cookbookUser struct {
-	ID      string
-	IsAdmin bool
+	ID            string
+	Email         string
+	PasswordHash  string
+	RememberToken string
+	IsAdmin       bool
 }
 
 func (u cookbookUser) AuthIdentifier() string    { return u.ID }
-func (u cookbookUser) AuthPassword() string      { return "" }
-func (u cookbookUser) AuthRememberToken() string { return "" }
+func (u cookbookUser) AuthPassword() string      { return u.PasswordHash }
+func (u cookbookUser) AuthRememberToken() string { return u.RememberToken }
+
+type cookbookUsers struct {
+	byID map[string]*cookbookUser
+}
+
+func (u cookbookUsers) Find(_ context.Context, id string) (*cookbookUser, error) {
+	return u.byID[id], nil
+}
+
+func (u cookbookUsers) FindForLogin(_ context.Context, login string) (*cookbookUser, error) {
+	for _, user := range u.byID {
+		if user.Email == login {
+			return user, nil
+		}
+	}
+	return nil, nil
+}
+
+func (u cookbookUsers) UpdatePassword(_ context.Context, user *cookbookUser, hash string) error {
+	user.PasswordHash = hash
+	return nil
+}
+
+func (u cookbookUsers) UpdateRememberToken(_ context.Context, user *cookbookUser, token string) error {
+	user.RememberToken = token
+	return nil
+}
 
 func cookbookAccessGraphiQL(_ context.Context, user *cookbookUser) error {
 	return auth.Allow(user != nil && user.IsAdmin)
 }
 
-// TestCookbookRecipes verifies the Laravel for Go recipes from docs/cookbook.md.
+// TestCookbookRecipes verifies the Laravel for Go recipes from docs/cookbook.md,
+// including a full login and session-cookie round-trip through auth.Session.
 func TestCookbookRecipes(t *testing.T) {
 	t.Parallel()
+
+	adminUser := &cookbookUser{
+		ID:           "1",
+		Email:        "admin@example.com",
+		PasswordHash: "$2a$10$exampleAdminPasswordHashValueForSessionBinding",
+		IsAdmin:      true,
+	}
+	regularUser := &cookbookUser{
+		ID:           "2",
+		Email:        "member@example.com",
+		PasswordHash: "$2a$10$exampleMemberPasswordHashValueForSessionBinding",
+		IsAdmin:      false,
+	}
+	store := cookbookUsers{
+		byID: map[string]*cookbookUser{
+			adminUser.ID:   adminUser,
+			regularUser.ID: regularUser,
+		},
+	}
 
 	requireAdmin := web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
 		allowed, err := auth.Can[cookbookUser](r, cookbookAccessGraphiQL)
@@ -62,8 +113,23 @@ func TestCookbookRecipes(t *testing.T) {
 	})
 
 	client := laraveltest.New(t, laravel.Options{
+		Users: []laravel.UserProvider{laravel.Users[cookbookUser](store)},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			m.Web.Append(auth.Session[cookbookUser]{})
+		},
+		Routes: laravel.Routes{
+			Web: func(route *routing.Router, _ *config.Config) {
+				route.Get("/test-login/{id}", func(req *web.Request) *web.Response {
+					user := store.byID[req.PathValue("id")]
+					if user == nil {
+						return web.Abort(http.StatusNotFound)
+					}
+					if err := auth.Login(req, user, false); err != nil {
+						return web.Fail(err)
+					}
+					return web.Text("signed-in")
+				})
+			},
 		},
 		Packages: []laravel.Package{
 			laravelgraphiql.New(func(cfg *laravelgraphiql.Config) {
@@ -97,14 +163,18 @@ func TestCookbookRecipes(t *testing.T) {
 		},
 	})
 
-	// Recipe 1 + 3: Guest receives 401; signed-in non-admin receives 403; admin receives 200 with CSP, CSRF, and no-store cache control.
+	// Recipe 1 + 3: Guest receives 401.
 	client.Get("/admin/graphiql").AssertStatus(http.StatusUnauthorized)
 
-	regularUser := cookbookUser{ID: "2", IsAdmin: false}
-	client.ActingAs(&regularUser).Get("/admin/graphiql").AssertStatus(http.StatusForbidden)
+	// Full login -> session cookie round-trip as non-admin receives 403.
+	memberBrowser := client.NewBrowser()
+	memberBrowser.Get("/test-login/2").AssertOK()
+	memberBrowser.Get("/admin/graphiql").AssertStatus(http.StatusForbidden)
 
-	adminUser := cookbookUser{ID: "1", IsAdmin: true}
-	adminResp := client.ActingAs(&adminUser).Get("/admin/graphiql").AssertOK()
+	// Full login -> session cookie round-trip as admin receives 200 with CSP, CSRF, and no-store cache control.
+	adminBrowser := client.NewBrowser()
+	adminBrowser.Get("/test-login/1").AssertOK()
+	adminResp := adminBrowser.Get("/admin/graphiql").AssertOK()
 	if !strings.Contains(adminResp.Header.Get("Content-Security-Policy"), "'nonce-") {
 		t.Errorf("missing CSP header: %q", adminResp.Header.Get("Content-Security-Policy"))
 	}
@@ -118,7 +188,7 @@ func TestCookbookRecipes(t *testing.T) {
 		t.Errorf("missing csrf-token meta tag")
 	}
 
-	// Recipe 2: Subdomain route with static header.
+	// Recipe 2: Subdomain route with static header also emits Cache-Control: private, no-store.
 	v2Resp := client.Get("http://graphql.example.com/v2/graphiql").AssertOK()
 	if !strings.Contains(v2Resp.Body, `"X-Schema-Version": "2"`) {
 		t.Errorf("missing static schema version header")

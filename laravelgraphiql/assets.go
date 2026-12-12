@@ -66,6 +66,12 @@ func validateAssetBaseURL(raw string) error {
 	if _, err := graphiql.ParseAssetURL(raw); err != nil {
 		return err
 	}
+	if strings.ContainsAny(raw, "?#") {
+		return &graphiql.ValidationError{
+			Sentinel: graphiql.ErrInvalidAssetURL,
+			Reason:   "asset base URL must not contain query parameters or a fragment",
+		}
+	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		return &graphiql.ValidationError{
@@ -109,11 +115,27 @@ func LocalURLWithOrigin(origin, relativePath string) (graphiql.AssetURL, error) 
 	if err := validateAssetBaseURL(origin); err != nil {
 		return graphiql.AssetURL{}, err
 	}
-	base := strings.TrimRight(origin, "/")
-	if base == "" {
-		return graphiql.ParseAssetURL("/" + joinedPath)
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return graphiql.AssetURL{}, &graphiql.ValidationError{
+			Sentinel: graphiql.ErrInvalidAssetURL,
+			Reason:   "asset base URL must be a valid URL without query, fragment, or userinfo",
+		}
 	}
-	return graphiql.ParseAssetURL(base + "/" + joinedPath)
+	basePath := strings.TrimRight(parsed.EscapedPath(), "/")
+	parsed.Path = ""
+	parsed.RawPath = ""
+	if basePath == "" {
+		parsed.RawPath = "/" + joinedPath
+		parsed.Path = "/" + clean
+	} else {
+		parsed.RawPath = basePath + "/" + joinedPath
+		parsed.Path = strings.TrimRight(parsed.Path, "/") + "/" + clean
+		if rawUnescaped, err := url.PathUnescape(parsed.RawPath); err == nil {
+			parsed.Path = rawUnescaped
+		}
+	}
+	return graphiql.ParseAssetURL(parsed.String())
 }
 
 // AvailableAssets resolves all seven GraphiQL assets against

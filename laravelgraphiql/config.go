@@ -40,7 +40,9 @@ const (
 )
 
 // DefaultDownloadRetryBackoff returns the default retry backoff delays
-// ([1s, 2s, 4s]), matching PHP's DownloadAssetsCommand retry([1000, 2000, 4000]).
+// ([1s, 2s, 4s]).
+//
+// PHP equivalent: DownloadAssetsCommand::handle.
 func DefaultDownloadRetryBackoff() []time.Duration {
 	return []time.Duration{
 		1 * time.Second,

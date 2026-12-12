@@ -88,7 +88,7 @@ tests = [
 
 [[ability]]
 id = "route.registration"
-upstream = "src/routes.php registers GET routes for each configured path when enabled and none when disabled"
+upstream = "src/routes.php"
 status = "covered"
 core = true
 tests = [

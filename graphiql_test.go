@@ -399,11 +399,31 @@ func TestDiagnosticRedactionAcrossAllOutputMethodsAndMalformedErrors(t *testing.
 			}
 		}
 	}
-	for _, bad := range []string{malformed, " https://user:spacepass@example.com/graphql", "javascript:secretToken()", "//user:relpass@evil.example/x"} {
+	for _, bad := range []string{
+		malformed,
+		" https://user:spacepass@example.com/graphql",
+		"javascript:secretToken()",
+		"//user:relpass@evil.example/x",
+		"https:///user:triplepass@example.com/graphql?token=triplesecret",
+		"wss:///user:subtriple@example.com/sub?token=subsecret",
+		`http://\user:slashpass@example.com/graphql`,
+	} {
 		sanitized := graphiql.SanitizeURLForDiagnostics(bad)
 		if sanitized != "[REDACTED URL]" {
 			t.Errorf("SanitizeURLForDiagnostics(%q) = %q, want [REDACTED URL]", bad, sanitized)
 		}
+	}
+
+	// Directly constructed TemplateData with malformed triple-slash URLs must redact across all 6 diagnostic methods.
+	malformedData := graphiql.TemplateData{
+		Title:           "GraphiQL",
+		Lang:            "en",
+		URL:             "https:///user:" + epPass + "@example.com/graphql?token=" + epSecret,
+		SubscriptionURL: "wss:///user:" + subPass + "@example.com/sub?token=" + subSecret,
+	}
+	checkAllMethods("malformed TemplateData", malformedData)
+	if !strings.Contains(malformedData.String(), "[REDACTED URL]") {
+		t.Errorf("TemplateData.String() did not fail closed for malformed URL: %q", malformedData.String())
 	}
 
 	// Oversized SRI hash must be rejected before base64 decoding.
