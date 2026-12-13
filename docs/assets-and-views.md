@@ -49,6 +49,8 @@ Local asset URLs resolve in this precedence order:
 2. Root-relative `/vendor/graphiql/<file>` when `Config.RootRelativeLocalAssets` is `true`.
 3. Laravel's `urls.To(ctx, relativePath)` (request host during an HTTP request, `APP_URL` outside a request).
 
+`RootRelativeLocalAssets` defaults to `false` in v0.1.x. If `ASSET_URL` is unset and the app runs behind proxies you do not trust to control the request host, set `cfg.RootRelativeLocalAssets = true` in the option function passed to `laravelgraphiql.New`. The browser then loads local assets from the page's origin without deriving the asset URL from request host headers.
+
 ## Customizing the `graphiql::index` view
 
 `laravelgraphiql` registers its built-in `html/template` under the `"graphiql"` view namespace as `graphiql::index`. To publish a copy you can edit:

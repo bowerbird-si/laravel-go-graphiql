@@ -6,6 +6,16 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+### Tests
+
+- Verify that the download client strips a seeded `Proxy-Authorization` header before following an allowlisted redirect.
+
+### Documentation
+
+- Recommend `RootRelativeLocalAssets: true` when `ASSET_URL` is unset behind untrusted proxies. The v0.1.x default is `false`.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

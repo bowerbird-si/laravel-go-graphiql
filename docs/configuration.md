@@ -22,7 +22,7 @@ Configure `Config` inside `laravelgraphiql.New(func(cfg *laravelgraphiql.Config)
 | `Routes` (`[]RouteConfig`) | `[DefaultRouteConfig()]` | Routes registered when enabled. Duplicate `(Group, Domain, NormalizedPath)` entries or duplicate non-empty route names fail boot with `ErrInvalidConfig`. |
 | `Assets` (`graphiql.Assets`) | `graphiql.DefaultAssets()` | Default CDN URLs and SHA-384 SRI digests inherited by routes that leave `RouteConfig.Assets` nil. |
 | `AssetURL` (`string`) | `""` | Overrides the base URL used for local asset files (must not contain userinfo, query parameters, or fragments). |
-| `RootRelativeLocalAssets` (`bool`) | `false` | Emits root-relative `/vendor/graphiql/...` URLs for local files when `AssetURL` is empty, avoiding request-host derivation. |
+| `RootRelativeLocalAssets` (`bool`) | `false` | Emits root-relative `/vendor/graphiql/...` URLs for local files when `AssetURL` is empty. Set to `true` when `ASSET_URL` is unset behind untrusted proxies. |
 | `InsecureSkipDownloadIntegrity` (`bool`) | `false` | Disables SRI verification in `graphiql:download-assets`. Keep `false` unless mirroring unpinned local fixtures. |
 | `AllowInsecureDownloadHTTP` (`bool`) | `false` | Permits `http://` asset URLs during `graphiql:download-assets`. Keep `false` in production. |
 | `AllowedDownloadRedirectHosts` (`[]string`) | `nil` | Bare hostnames permitted as redirect targets during `graphiql:download-assets` (capped at 5 hops). Empty refuses all redirects. |

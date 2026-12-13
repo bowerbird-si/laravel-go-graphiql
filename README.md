@@ -148,7 +148,7 @@ cookbook recipes, PHP migration, troubleshooting, and security notes.
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-30 tests · 31 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+31 tests · 31 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
