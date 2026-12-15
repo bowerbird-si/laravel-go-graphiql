@@ -49,6 +49,10 @@ func (u cookbookUsers) FindForLogin(_ context.Context, login string) (*cookbookU
 	return nil, nil
 }
 
+func (u cookbookUsers) FindByEmail(ctx context.Context, email string) (*cookbookUser, error) {
+	return u.FindForLogin(ctx, email)
+}
+
 func (u cookbookUsers) UpdatePassword(_ context.Context, user *cookbookUser, hash string) error {
 	user.PasswordHash = hash
 	return nil
