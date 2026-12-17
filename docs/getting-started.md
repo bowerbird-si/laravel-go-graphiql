@@ -5,7 +5,7 @@ Install `laravel-go-graphiql`, register the package in a Laravel for Go 0.3 appl
 ## Prerequisites
 
 - Go 1.27 or newer.
-- For the Laravel adapter (`laravelgraphiql`): `go.laravel.com` v0.3.0.
+- For the Laravel adapter (`laravelgraphiql`): `go.laravel.com` v0.4.0.
 - The root `graphiql` package uses only the Go standard library and requires no framework.
 
 ## Install
