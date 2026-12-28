@@ -49,5 +49,5 @@ Diagnose common setup, routing, CSRF, asset download, and build errors when usin
 
 ## Building for 32-bit (`GOARCH=386`) fails on `laravelgraphiql`
 
-- **Cause:** `go.laravel.com@v0.3.0/pagination` has an integer overflow on 32-bit targets.
+- **Cause:** `go.laravel.com@v0.7.0/pagination` has an integer overflow on 32-bit targets.
 - **Fix:** Import the root stdlib-only `graphiql` package for 32-bit binaries; it has zero external dependencies and passes `GOARCH=386` tests cleanly.
