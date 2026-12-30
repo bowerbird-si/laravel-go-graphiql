@@ -8,7 +8,7 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ### Added
 
-- Set GRAPHIQL_ASSET_URL to give GraphiQL its own local asset base. An empty value clears the base. When omitted, the previous ASSET_URL fallback still applies.
+- Set GRAPHIQL_ASSET_URL to give GraphiQL its own local asset base. Use a single slash for the page origin. When blank or omitted, the previous ASSET_URL fallback still applies.
 
 ### Changed
 

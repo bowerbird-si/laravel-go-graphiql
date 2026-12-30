@@ -1389,7 +1389,8 @@ func TestGraphiQLAssetBase(t *testing.T) {
 	for _, tc := range []struct{ name, base, override, want string }{
 		{"inherit", "", "", vite},
 		{"separate", "https://ide.example.com/static", "", "https://ide.example.com/static"},
-		{"clear", "", "", ""},
+		{"blank", "", "", vite},
+		{"page origin", "/", "", ""},
 		{"callback", "https://ide.example.com", "https://app.example.com", "https://app.example.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1398,7 +1399,6 @@ func TestGraphiQLAssetBase(t *testing.T) {
 				values["GRAPHIQL_ASSET_URL"] = tc.base
 			}
 			app, err := laravel.New(laravel.Options{Env: config.NewEnv(values), Packages: []laravel.Package{laravelgraphiql.New(func(c *laravelgraphiql.Config) {
-				c.RootRelativeLocalAssets = true
 				if tc.override != "" {
 					c.AssetURL = tc.override
 				}

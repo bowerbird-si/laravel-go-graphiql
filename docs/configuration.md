@@ -10,7 +10,7 @@ Configure `laravelgraphiql` through environment variables and `Config` / `RouteC
 | --- | --- | --- |
 | `GRAPHIQL_ENABLED` | Unset (local only) | `true` enables route registration in every environment; `false` disables it everywhere. When unset, routes register only when `APP_ENV=local`. Invalid values stop application boot via `config.Env.Err()`. |
 | `GRAPHIQL_SUBSCRIPTION_ENDPOINT` | Unset (`""`) | Populates `SubscriptionEndpoint` on the default `/graphiql` route before any `configure` callback runs (must be a root-relative path or `ws://`, `wss://`, `http://`, `https://` URL). When replacing `cfg.Routes` in code, set `SubscriptionEndpoint` explicitly on each custom `RouteConfig`. |
-| `GRAPHIQL_ASSET_URL` | Inherits `ASSET_URL` | Sets the base URL for local GraphiQL files only. An explicit empty string clears the inherited base. |
+| `GRAPHIQL_ASSET_URL` | Inherits `ASSET_URL` | Sets the base URL for local GraphiQL files only. Use `/` for the page origin. A blank value inherits the shared base. |
 | `ASSET_URL` | Unset (`""`) | Base URL (without userinfo, query parameters, or fragments) prepended to local asset paths under `public/vendor/graphiql/` (for example `https://assets.example.com/static`). |
 
 Laravel for Go 0.7 uses `ASSET_URL` for built Vite assets. If both sets of files share a host, keep your current `ASSET_URL`. To separate them, set both variables.
@@ -20,7 +20,7 @@ ASSET_URL=https://vite.example.com
 GRAPHIQL_ASSET_URL=https://ide.example.com/static
 ```
 
-With this configuration, GraphiQL requests local files under `https://ide.example.com/static/vendor/graphiql/`. To use the page origin instead, set `GRAPHIQL_ASSET_URL=` and `cfg.RootRelativeLocalAssets = true`. The configure callback runs last. These settings leave the default CDN links unchanged.
+With this configuration, GraphiQL requests local files under `https://ide.example.com/static/vendor/graphiql/`. To use the page origin instead, set `GRAPHIQL_ASSET_URL=/`. The configure callback runs last. These settings leave the default CDN links unchanged.
 
 ## `Config` reference
 
