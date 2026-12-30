@@ -34,7 +34,7 @@ func PublicPath(basePath, relativePath string) (string, error) {
 // LocalURL builds the application URL for a local asset path using Laravel's
 // request origin inside an HTTP request or APP_URL outside a request.
 //
-// PHP equivalent: GraphiQLAsset::localURL($path) when ASSET_URL is unset.
+// PHP equivalent: GraphiQLAsset::localURL($path) when both asset URL settings are unset.
 func LocalURL(ctx context.Context, relativePath string) (graphiql.AssetURL, error) {
 	clean, err := graphiql.ValidateLocalAssetPath(relativePath)
 	if err != nil {
@@ -44,7 +44,7 @@ func LocalURL(ctx context.Context, relativePath string) (graphiql.AssetURL, erro
 }
 
 // LocalURLForConfig builds the application URL for a local asset path,
-// honoring [Config.AssetURL] (ASSET_URL) when set, [Config.RootRelativeLocalAssets]
+// honoring [Config.AssetURL] (GRAPHIQL_ASSET_URL or ASSET_URL) when set, [Config.RootRelativeLocalAssets]
 // when enabled, and falling back to [LocalURL] otherwise.
 //
 // PHP equivalent: GraphiQLAsset::localURL($path) / UrlGenerator::asset().

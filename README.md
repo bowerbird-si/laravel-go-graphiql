@@ -6,7 +6,7 @@
 
 Go port of [`mll-lab/laravel-graphiql`](https://github.com/mll-lab/laravel-graphiql): GraphiQL IDE routes, HTML renderer with SRI and CSP nonces, configuration and asset downloader.
 
-It serves the GraphiQL 4 browser IDE on configurable Laravel for Go 0.3 routes, with pinned CDN
+It serves the GraphiQL 4 browser IDE on configurable Laravel for Go 0.7 routes, with pinned CDN
 assets carrying SHA-384 Subresource Integrity digests, per-request Content Security Policy nonces,
 opt-in gating outside `local`, `vendor:publish graphiql` view overrides, and local asset downloading
 via `graphiql:download-assets`. Use `laravelgraphiql` with Laravel for Go, or import the stdlib-only
@@ -47,7 +47,7 @@ func Example() {
 }
 ```
 
-Register GraphiQL in a Laravel for Go 0.3 application ([`laravelgraphiql/example_test.go`](laravelgraphiql/example_test.go)):
+Register GraphiQL in a Laravel for Go 0.7 application ([`laravelgraphiql/example_test.go`](laravelgraphiql/example_test.go)):
 
 ```go
 package laravelgraphiql_test
@@ -115,7 +115,7 @@ Every deliberate difference recorded as `diverged` in [`parity.toml`](parity.tom
 - **Strict URL validation (`controller.maybe-url`):** Every configured URL is validated: root-relative paths (excluding `//` and `/\`) and absolute `http://`/`https://` URLs (`ws://`/`wss://`/`http://`/`https://` for subscriptions) are preserved, while unsafe schemes (such as `javascript:`, `data:`, and `vbscript:`), invalid UTF-8, and ASCII control bytes are rejected.
 - **Bound prefixed routes (`route.prefix`):** Each route binds its `RouteConfig` directly to its handler at registration time, so prefixed routes register under `/<prefix>/<uri>` and respond with `200 OK`.
 - **View publishing via `vendor:publish graphiql` (`provider.publish`):** `vendor:publish graphiql` publishes `resources/views/vendor/graphiql/index.html`; configuration uses Go structs (`laravelgraphiql.Config`) and environment variables rather than a published config file.
-- **No Lumen compatibility layer (`provider.lumen`):** Use `laravelgraphiql` with Laravel for Go 0.3, or the root `graphiql` package directly without a framework.
+- **No Lumen compatibility layer (`provider.lumen`):** Use `laravelgraphiql` with Laravel for Go 0.7, or the root `graphiql` package directly without a framework.
 
 ## Installation and configuration
 
@@ -148,7 +148,7 @@ cookbook recipes, PHP migration, troubleshooting, and security notes.
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-31 tests · 31 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+33 tests · 31 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

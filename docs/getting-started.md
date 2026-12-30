@@ -1,6 +1,6 @@
 # Getting started
 
-Install `laravel-go-graphiql`, register the package in a Laravel for Go 0.3 application, or render GraphiQL HTML directly using the standard library.
+Install `laravel-go-graphiql`, register the package in a Laravel for Go 0.7 application, or render GraphiQL HTML directly using the standard library.
 
 ## Prerequisites
 

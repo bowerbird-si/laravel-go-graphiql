@@ -74,4 +74,4 @@ Every difference recorded as `diverged` in [`parity.toml`](../parity.toml):
 5. **Context-aware HTML and JavaScript escaping with CSP nonces (`view.escaping`):** All HTML text, attributes, and `<script>` values are escaped through Go's context-aware `html/template`, and `vite.CSPNonce(r)` (or `PageOptions.CSPNonce`) is emitted on `<style>`, stylesheet `<link>`, and `<script>` tags.
 6. **Bound prefixed routes (`route.prefix`):** Each route binds its `RouteConfig` directly to its handler at registration time, so prefixed routes register under `/<prefix>/<uri>` and respond with `200 OK`.
 7. **View publishing without a PHP config file (`provider.publish`):** `vendor:publish graphiql` publishes `resources/views/vendor/graphiql/index.html`; configuration uses Go structs and environment variables instead of a published config file.
-8. **No Lumen compatibility layer (`provider.lumen`):** Use `laravelgraphiql` for Laravel for Go 0.3 or the stdlib-only `graphiql` package for standalone Go servers.
+8. **No Lumen compatibility layer (`provider.lumen`):** Use `laravelgraphiql` for Laravel for Go 0.7 or the stdlib-only `graphiql` package for standalone Go servers.

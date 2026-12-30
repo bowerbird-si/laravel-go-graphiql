@@ -1383,3 +1383,39 @@ func TestConfigAndRouteRedaction(t *testing.T) {
 		t.Errorf("malformed RouteConfig.String() did not fail closed: %q", malformedRC.String())
 	}
 }
+
+func TestGraphiQLAssetBase(t *testing.T) {
+	const vite = "https://vite.example.com"
+	for _, tc := range []struct{ name, base, override, want string }{
+		{"inherit", "", "", vite},
+		{"separate", "https://ide.example.com/static", "", "https://ide.example.com/static"},
+		{"clear", "", "", ""},
+		{"callback", "https://ide.example.com", "https://app.example.com", "https://app.example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := map[string]string{"APP_ENV": "local", "APP_BASE_PATH": t.TempDir(), "ASSET_URL": vite}
+			if tc.name != "inherit" {
+				values["GRAPHIQL_ASSET_URL"] = tc.base
+			}
+			app, err := laravel.New(laravel.Options{Env: config.NewEnv(values), Packages: []laravel.Package{laravelgraphiql.New(func(c *laravelgraphiql.Config) {
+				c.RootRelativeLocalAssets = true
+				if tc.override != "" {
+					c.AssetURL = tc.override
+				}
+			})}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close()
+			ctx := app.Context(t.Context())
+			if got := config.From(ctx).App.AssetURL; got != vite {
+				t.Fatalf("Vite asset base %q", got)
+			}
+			cfg := laravelgraphiql.From(ctx).Config()
+			u, err := laravelgraphiql.LocalURLForConfig(ctx, cfg, graphiql.GraphiQLJSLocalPath)
+			if err != nil || u.String() != tc.want+"/vendor/graphiql/graphiql.js" {
+				t.Fatalf("local URL %q: %v", u.String(), err)
+			}
+		})
+	}
+}

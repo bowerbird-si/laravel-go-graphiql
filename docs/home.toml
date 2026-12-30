@@ -1,7 +1,7 @@
 # Package home page on oss.bowerbird.si (read at a pinned commit).
 
 tagline = "GraphiQL 4 IDE routes, SRI-pinned HTML renderer and asset downloader for Go and Laravel for Go."
-lead = "Go port of `mll-lab/laravel-graphiql` v4.2.0 for Go and Laravel for Go 0.3. Serves the GraphiQL 4 explorer on configurable routes with SHA-384 Subresource Integrity pinned CDN assets, per-request CSP nonces via `vite.CSPNonce`, opt-in gating outside `local`, `vendor:publish graphiql` view overrides, and a stdlib-only root package."
+lead = "Go port of `mll-lab/laravel-graphiql` v4.2.0 for Go and Laravel for Go 0.7. Serves the GraphiQL 4 explorer on configurable routes with SHA-384 Subresource Integrity pinned CDN assets, per-request CSP nonces via `vite.CSPNonce`, opt-in gating outside `local`, `vendor:publish graphiql` view overrides, and a stdlib-only root package."
 install = "go get github.com/bowerbird-si/laravel-go-graphiql"
 
 [[feature]]

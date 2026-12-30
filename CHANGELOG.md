@@ -6,6 +6,18 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- Set GRAPHIQL_ASSET_URL to give GraphiQL its own local asset base. An empty value clears the base. When omitted, the previous ASSET_URL fallback still applies.
+
+### Changed
+
+- **Breaking:** The Version constant now matches the module release.
+
+### Migration from 0.3
+
+Keep your existing ASSET_URL to share the Vite host. Set GRAPHIQL_ASSET_URL only if your GraphiQL files live elsewhere. Update exact checks of graphiql.Version from "0.1.0" to "0.4.0".
+
 ## [0.3.0] - 2026-12-28
 
 Requires `go.laravel.com` v0.7.0 (was v0.4.0).

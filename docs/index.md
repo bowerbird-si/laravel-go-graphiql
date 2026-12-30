@@ -1,13 +1,13 @@
 # laravel-go-graphiql
 
-Go port of [`mll-lab/laravel-graphiql`](https://github.com/mll-lab/laravel-graphiql) v4.2.0 for Go and Laravel for Go 0.3, serving the GraphiQL 4 IDE with SRI-pinned assets and CSP nonces.
+Go port of [`mll-lab/laravel-graphiql`](https://github.com/mll-lab/laravel-graphiql) v4.2.0 for Go and Laravel for Go 0.7, serving the GraphiQL 4 IDE with SRI-pinned assets and CSP nonces.
 
 This module serves the GraphiQL 4 browser IDE on configurable Laravel for Go routes with opt-in gating outside `local`, `html/template` escaping, per-request Content Security Policy nonces, `vendor:publish graphiql` view overrides, and integrity-verified local asset downloads.
 
 | Package | What |
 | --- | --- |
 | `graphiql` | Validated URL, CSP nonce, header, local path, and W3C SRI types, pinned CDN asset metadata, and the `html/template` GraphiQL 4 HTML renderer. Standard library only. |
-| `laravelgraphiql` | Laravel for Go 0.3 adapter: `Package`, environment-backed `Config`, route registration (`Name`, `Prefix`, `Domain`, `Group`, `Middleware`), `graphiql::index` views, local asset resolution, and `graphiql:download-assets`. |
+| `laravelgraphiql` | Laravel for Go 0.7 adapter: `Package`, environment-backed `Config`, route registration (`Name`, `Prefix`, `Domain`, `Group`, `Middleware`), `graphiql::index` views, local asset resolution, and `graphiql:download-assets`. |
 
 | If you want to… | Read |
 | --- | --- |

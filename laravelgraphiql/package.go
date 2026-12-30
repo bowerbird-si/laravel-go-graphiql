@@ -45,7 +45,7 @@ type Package struct {
 
 // New returns a GraphiQL [laravel.Package]. Each configure callback modifies
 // the configuration after environment variables (GRAPHIQL_ENABLED,
-// GRAPHIQL_SUBSCRIPTION_ENDPOINT, ASSET_URL) have been read.
+// GRAPHIQL_SUBSCRIPTION_ENDPOINT, GRAPHIQL_ASSET_URL, ASSET_URL) have been read.
 func New(configure ...func(cfg *Config)) *Package {
 	return &Package{configure: slices.Clone(configure)}
 }

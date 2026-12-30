@@ -333,7 +333,7 @@ func (r RouteConfig) MarshalJSON() ([]byte, error) {
 // Config configures the Laravel for Go GraphiQL package.
 //
 // [New] populates Config from environment variables (GRAPHIQL_ENABLED,
-// GRAPHIQL_SUBSCRIPTION_ENDPOINT, ASSET_URL) before invoking caller configure
+// GRAPHIQL_SUBSCRIPTION_ENDPOINT, GRAPHIQL_ASSET_URL, ASSET_URL) before invoking caller configure
 // callbacks. Zero values for download security fields fail closed: HTTPS is
 // required, redirects are refused, and SRI verification is enforced.
 //
@@ -350,7 +350,7 @@ type Config struct {
 	// hashes inherited by routes that do not set RouteConfig.Assets.
 	Assets graphiql.Assets
 	// AssetURL overrides the base origin used for locally downloaded assets
-	// (ASSET_URL, for example "https://assets.example.com/static").
+	// (GRAPHIQL_ASSET_URL or ASSET_URL, for example "https://assets.example.com/static").
 	AssetURL string
 	// RootRelativeLocalAssets emits root-relative "/vendor/graphiql/..." URLs
 	// for locally served assets when AssetURL is empty, avoiding reliance on
@@ -412,7 +412,9 @@ func (c *Config) readFrom(env *config.Env) {
 			}
 		}
 	}
-	if assetURL, ok := env.Lookup("ASSET_URL"); ok {
+	if assetURL, ok := env.Lookup("GRAPHIQL_ASSET_URL"); ok {
+		c.AssetURL = assetURL
+	} else if assetURL, ok := env.Lookup("ASSET_URL"); ok {
 		c.AssetURL = assetURL
 	}
 }
