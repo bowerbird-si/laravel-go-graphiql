@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
 ### Added
 
 - Set GRAPHIQL_ASSET_URL to give GraphiQL its own local asset base. Use a single slash for the page origin. When blank or omitted, the previous ASSET_URL fallback still applies.
